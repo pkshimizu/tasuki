@@ -11,11 +11,7 @@ import {
   type Stage,
 } from "../config/config.js";
 import { describeReviewState, type ReviewState } from "../domain/review.js";
-import type {
-  BoardStatuses,
-  Issue,
-  PullRequest,
-} from "../integrations/github.js";
+import type { BoardRead, Issue, PullRequest } from "../integrations/github.js";
 import { languageRule } from "../agents/roles.js";
 import { type Knowledge, knowledgePrompt } from "../knowledge/knowledge.js";
 import {
@@ -128,7 +124,7 @@ export interface Situation {
     backlog: string;
     ready: string;
     /** Issue ごとの列。読めなかったときは理由 */
-    statuses: BoardStatuses | { error: string };
+    statuses: BoardRead;
     /** Tasuki が Ready に上げた Issue と、その時刻 */
     readied: Record<string, string>;
   } | null;
@@ -401,7 +397,9 @@ export function dispatcherPrompt(
 - CI が実行中なら待ちます。結果は出来事として届きます。
 - PR の作成とマージは、監視スレッドがお知らせチャンネルに自動で書きます。同じ内容を notify で重ねません。
 
-${boardRules(config)}## 結果
+${boardRules(config)}
+
+## 結果
 
 reasoning に状況の見立てと理由を書き、actions に指示を実行する順に並べます。何もしないときは wait を 1 つだけ返します。`,
     knowledgePrompt("dispatcher", knowledge),
@@ -414,7 +412,7 @@ reasoning に状況の見立てと理由を書き、actions に指示を実行�
 /** ボードを使う設定のときの、着手する Issue の選び方 */
 function boardRules(config: Config): string {
   if (!config.board) {
-    return "ボードは使っていません。ready_issue は出しません。\n\n";
+    return "## ボード\n\nボードは使っていません。ready_issue は出しません。";
   }
   const { backlog, ready } = config.board;
   return `## ボード
@@ -423,15 +421,14 @@ function boardRules(config: Config): string {
 
 1. 列「${ready}」に着手できる Issue があれば、それに着手します（デザインが要れば UIデザイナーに、実装はプログラマーに指示する）。
 2. 着手できる「${ready}」の Issue が無く、ほかに進める作業も無ければ、列「${backlog}」の Issue が「${ready}」にできるかを確かめます。先に済ませる Issue が閉じていて、作業を始められるだけの内容が書かれていれば、ready_issue で「${ready}」に上げます。上げた Issue への着手は、次の判断で行います（上げられたことを確かめてから）。
-3. 「${ready}」に上げられる Issue も無ければ、ask_human で人に対応を聞きます（どの Issue が、何が足りずに上げられないか、選択肢とおすすめを添える）。対象（target）には Issue を入れ、Issue が複数なら null にします。返信待ちの同じ趣旨の質問が「質問スレッド」にあれば、Issue の様子が変わっても重ねて聞かずに wait を返します。
+3. 「${ready}」に上げられる Issue も無く、動いている作業エージェントも無ければ、ask_human で人に対応を聞きます（どの Issue が、何が足りずに上げられないか、選択肢とおすすめを添える）。対象（target）には Issue を入れ、Issue が複数なら null にします。返信待ちの同じ趣旨の質問が「質問スレッド」にあれば、Issue の様子が変わっても重ねて聞かずに wait を返します。
 
 - 列「${backlog}」の Issue には、「${ready}」に上げずに着手しません。
 - Tasuki が「${ready}」に上げたあと、人が「${backlog}」に戻した Issue は、Issue の内容が変わるか人に頼まれるまで、上げ直しません。
 - 列を変えられるのは「${backlog}」から「${ready}」だけです。それ以外の列は人とボードの自動化が動かします。
 - ボードに無い Issue や列が空の Issue は、Issue の内容と要件から着手するかを決めます。
 - ボードが読めなかったと「設定」に出ているあいだは、新しく Issue に着手したり ready_issue を出したりせず、動いている作業の続き（PR のレビュー・修正・マージなど）だけを進めます。
-
-`;
+- 作業エージェントが動いているあいだは、上げられる Issue が無くても人には聞かず、wait を返します（終われば出来事として届きます）。`;
 }
 
 export interface DispatchInput {

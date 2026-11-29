@@ -3,7 +3,7 @@
  */
 import { type Role, ROLES } from "../config/config.js";
 import { requirementLinks } from "./requirements.js";
-import type { SituationPullRequest } from "../dispatcher/dispatcher.js";
+import type { Action, SituationPullRequest } from "../dispatcher/dispatcher.js";
 import { type Target, targetKey, type WorkerRole } from "../domain/types.js";
 import type { Issue } from "../integrations/github.js";
 import type { Clock, Store } from "../store/store.js";
@@ -143,8 +143,9 @@ const DIRECTIVE_TYPES = [
   "notify",
   "merge_pr",
   "complete_requirement",
+  "ready_issue",
   "wait",
-] as const;
+] as const satisfies readonly Action["type"][];
 
 /** 記録に残した指示（指示と結果）を、画面に出す形にする。読めないものは捨てる */
 export function toDirective(raw: unknown): Directive | undefined {

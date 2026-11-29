@@ -67,7 +67,7 @@ describe("待っている出来事が無いときの判断", () => {
     expect(agents.count("dispatcher")).toBe(1);
   });
 
-  it("起動し直したら、様子が同じでも一度は頼む", async () => {
+  it("起動し直したら、記録と様子が前と同じでも一度は頼む", async () => {
     const first = harness(BOARD);
     first.github.addIssue("A");
     first.agents.dispatcher = wait;
@@ -75,8 +75,9 @@ describe("待っている出来事が無いときの判断", () => {
     await first.monitor.tick("main");
     expect(first.agents.count("dispatcher")).toBe(1);
 
-    const second = harness(BOARD);
-    second.github.addIssue("A");
+    // 同じ記録・同じ GitHub のまま、監視スレッドを作り直す
+    await new Promise((r) => setTimeout(r, 2));
+    const second = harness(BOARD, first.store, first.github);
     second.agents.dispatcher = wait;
     await second.monitor.tick("main");
     expect(second.agents.count("dispatcher")).toBe(1);
@@ -136,6 +137,30 @@ describe("待っている出来事が無いときの判断", () => {
     expect(agents.runs[0]!.prompt).toContain(
       "ボード: 読めなかった（ボードが読めません）",
     );
+  });
+
+  it("ボードが読めるようになったら、頼み直す", async () => {
+    const { monitor, agents, github } = harness(BOARD);
+    github.addIssue("A");
+    github.boardFails = true;
+    agents.dispatcher = wait;
+    await monitor.tick("main");
+    expect(agents.count("dispatcher")).toBe(0);
+    github.boardFails = false;
+    await monitor.tick("main");
+    expect(agents.count("dispatcher")).toBe(1);
+  });
+
+  it("ボードに無い Issue と、列が空の Issue を見分けて渡す", async () => {
+    const { monitor, agents, github } = harness(BOARD);
+    const a = github.addIssue("A");
+    github.addIssue("B");
+    github.board.set(a.number, null);
+    agents.dispatcher = wait;
+    await monitor.tick("main");
+    const prompt = agents.runs[0]!.prompt;
+    expect(prompt).toContain("A（ボード: 列なし）");
+    expect(prompt).toContain("B（ボード: ボードに無い）");
   });
 });
 

@@ -395,7 +395,7 @@ function Sections({
       </SectionCard>
 
       <SectionCard form={form} id="board" changed={of("board")}>
-        <p className="dim">{s.boardHelp}</p>
+        <p className="set-note">{s.boardHelp}</p>
         <Field
           form={form}
           path="board.owner"

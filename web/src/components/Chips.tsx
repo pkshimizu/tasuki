@@ -61,6 +61,14 @@ export function directiveLabel(
       };
     case "complete_requirement":
       return { label: t.directive.complete, icon: ICONS.check, role: null };
+    case "ready_issue":
+      return {
+        label: t.directive.ready(
+          d.number !== null ? t.target.issue(d.number) : "",
+        ),
+        icon: ICONS.flag,
+        role: null,
+      };
     case "wait":
       return { label: t.directive.wait, icon: ICONS.clock, role: null };
   }

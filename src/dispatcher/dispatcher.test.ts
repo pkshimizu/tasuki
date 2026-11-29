@@ -329,8 +329,10 @@ describe("dispatcherPrompt", () => {
 
   it("ボードを使う設定のときだけ、ボードの決まりを入れる", () => {
     const without = dispatcherPrompt(loaded, emptyKnowledge());
-    expect(without).not.toContain("## ボード");
-    expect(without).toContain("ready_issue は出しません");
+    expect(without).toContain(
+      "## ボード\n\nボードは使っていません。ready_issue は出しません。\n\n## 結果",
+    );
+    expect(without).not.toContain("列「Ready」");
     const p = dispatcherPrompt(
       {
         dir: "/repo",
@@ -340,7 +342,7 @@ describe("dispatcherPrompt", () => {
       },
       emptyKnowledge(),
     );
-    expect(p).toContain("## ボード");
+    expect(p).toContain("## ボード\n\nこのリポジトリは");
     expect(p).toContain("列「Todo」に着手できる Issue があれば");
     expect(p).toContain("ready_issue で「Todo」に上げます");
     expect(p).toContain(

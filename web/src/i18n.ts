@@ -100,6 +100,7 @@ const ja = {
     notify: "お知らせ",
     merge: (target: string) => `マージ（${target}）`,
     complete: "要件を完了",
+    ready: (target: string) => `Ready に上げる（${target}）`,
     wait: "待つ",
   },
   outcome: {
@@ -108,6 +109,7 @@ const ja = {
     notify: "書いた",
     merge_pr: "マージした",
     complete_requirement: "完了にした",
+    ready_issue: "上げた",
     wait: "待った",
     skipped: "見送り",
     failed: "失敗",
@@ -169,6 +171,7 @@ const ja = {
     notify: "お知らせ",
     merge_pr: "マージ",
     complete_requirement: "要件の完了",
+    ready_issue: "Ready に上げる",
     wait: "待つ",
   },
   day: {
@@ -604,6 +607,7 @@ const en: Messages = {
     notify: "Notify",
     merge: (target) => `Merge (${target})`,
     complete: "Complete requirement",
+    ready: (target) => `Move to Ready (${target})`,
     wait: "Wait",
   },
   outcome: {
@@ -612,6 +616,7 @@ const en: Messages = {
     notify: "Posted",
     merge_pr: "Merged",
     complete_requirement: "Completed",
+    ready_issue: "Moved",
     wait: "Waiting",
     skipped: "Skipped",
     failed: "Failed",
@@ -673,6 +678,7 @@ const en: Messages = {
     notify: "Notify",
     merge_pr: "Merge",
     complete_requirement: "Complete requirement",
+    ready_issue: "Move to Ready",
     wait: "Wait",
   },
   day: {

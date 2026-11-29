@@ -457,10 +457,13 @@ export class ScriptedAgents {
 }
 
 /** 偽の部品で監視スレッドを組み立てる */
-export function harness(extraYaml = "") {
+export function harness(
+  extraYaml = "",
+  /** 起動し直す場面を試すときに、前の記録を渡す */
+  store: SqliteStore = new SqliteStore(":memory:"),
+  github: FakeGitHub = new FakeGitHub(),
+) {
   const chat = new FakeChat();
-  const github = new FakeGitHub();
-  const store = new SqliteStore(":memory:");
   const agents = new ScriptedAgents();
   const logs: string[] = [];
   const log = (t: string) => logs.push(t);

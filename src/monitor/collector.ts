@@ -6,7 +6,7 @@
 import { type Config, isUnder, type Stage } from "../config/config.js";
 import type { Chat } from "../integrations/discord.js";
 import {
-  type BoardStatuses,
+  type BoardRead,
   type CiStatus,
   type GitHub,
   type Issue,
@@ -33,11 +33,11 @@ export interface CollectedGitHub {
    * ボードでの、Issue ごとの列。ボードを使わない設定なら null。
    * 読めなかったときは理由（列が分からないので、司令塔は新しい着手を控える）
    */
-  board: BoardStatuses | { error: string } | null;
+  board: BoardRead | null;
 }
 
 export interface Collected {
-  /** GitHub から読めたときだけ入る（ボードを使う設定なら、ボードも読めたとき）。読めなければ undefined */
+  /** GitHub から読めたときだけ入る。読めなければ undefined（ボードが読めないときは board に理由が入る） */
   github: CollectedGitHub | undefined;
 }
 

@@ -56,6 +56,9 @@ export type MergeResult = { merged: true } | { merged: false; reason: string };
 /** ボードでの、Issue ごとの列。ボードに無い Issue は入らない。列が空なら null */
 export type BoardStatuses = Map<number, string | null>;
 
+/** ボードを読んだ結果。読めなかったときは理由 */
+export type BoardRead = BoardStatuses | { error: string };
+
 export type MoveResult = { moved: true } | { moved: false; reason: string };
 
 /** 既定のブランチにあるファイル */
