@@ -63,6 +63,15 @@ export const DEFAULT_LIMIT_WAIT_MS = 15 * 60 * 1000;
 /** 回復の直後は混み合うので少し余裕を持たせる */
 const LIMIT_MARGIN_MS = 60 * 1000;
 
+/** Tasuki がボードの Ready に上げた Issue と時刻を覚えておく名前 */
+const READIED_KEY = "board:readied";
+
+/** Tasuki がボードの Ready に上げた Issue と、その時刻 */
+export function readiedIssues(store: Store): Record<string, string> {
+  const text = store.getValue(READIED_KEY);
+  return text === undefined ? {} : (JSON.parse(text) as Record<string, string>);
+}
+
 /** 人が中断した実行の、結果の要約 */
 const ABORTED_SUMMARY =
   "人が管理画面から中断しました。作業フォルダに途中の変更が残っているかもしれません";
@@ -211,9 +220,30 @@ export class Executor {
         await chat.notify(action.message);
         return "要件を完了にして、お知らせチャンネルに書いた";
       }
+      case "ready_issue":
+        return this.readyIssue(action.number);
       case "wait":
         return "何もしない";
     }
+  }
+
+  /** ボードで、Issue の列を Backlog から Ready に変える（ほかの列には動かさない） */
+  private async readyIssue(number: number): Promise<string> {
+    const { github, store, loaded, log } = this.deps;
+    const { board } = loaded.config;
+    if (!board) return "見送り: ボードを使う設定になっていません";
+    const result = await github.moveBoardIssue(
+      board,
+      number,
+      board.backlog,
+      board.ready,
+    );
+    if (!result.moved) return `見送り: ${result.reason}`;
+    const readied = readiedIssues(store);
+    readied[String(number)] = this.clock.now().toISOString();
+    store.setValue(READIED_KEY, JSON.stringify(readied));
+    log(`Issue #${String(number)} をボードの ${board.ready} に上げました`);
+    return `${board.ready} に上げた`;
   }
 
   /** マージの門番。設定が auto で、CI が合格しているときだけマージする */

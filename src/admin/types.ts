@@ -362,6 +362,14 @@ export interface SettingsValues {
     implementation: string;
     require_ci: boolean;
   };
+  /** GitHub Projects のボード。持ち主が空で番号が null なら、ボードを使わない */
+  board: {
+    owner: string;
+    number: number | null;
+    field: string;
+    backlog: string;
+    ready: string;
+  };
   discord: {
     channels: { requirements: string; questions: string; notices: string };
     allowed_users: string[];

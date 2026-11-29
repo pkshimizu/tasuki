@@ -6,6 +6,7 @@
 import { type Config, isUnder, type Stage } from "../config/config.js";
 import type { Chat } from "../integrations/discord.js";
 import {
+  type BoardStatuses,
   type CiStatus,
   type GitHub,
   type Issue,
@@ -25,9 +26,19 @@ export interface CollectorDeps {
   log: (text: string) => void;
 }
 
+export interface CollectedGitHub {
+  issues: Issue[];
+  pullRequests: PullRequest[];
+  /**
+   * ボードでの、Issue ごとの列。ボードを使わない設定なら null。
+   * 読めなかったときは理由（列が分からないので、司令塔は新しい着手を控える）
+   */
+  board: BoardStatuses | { error: string } | null;
+}
+
 export interface Collected {
-  /** GitHub から読めたときだけ入る。読めなければ undefined */
-  github: { issues: Issue[]; pullRequests: PullRequest[] } | undefined;
+  /** GitHub から読めたときだけ入る（ボードを使う設定なら、ボードも読めたとき）。読めなければ undefined */
+  github: CollectedGitHub | undefined;
 }
 
 interface PrSnapshot {
@@ -74,9 +85,24 @@ export class Collector {
     await this.attempt("PR と Issue の確認", async () => {
       const pullRequests = await this.pullRequests();
       const issues = await this.issues();
-      github = { issues, pullRequests };
+      github = { issues, pullRequests, board: await this.board() };
     });
     return { github };
+  }
+
+  /** ボードを読む。読めなくても、PR と Issue の扱いは止めない */
+  private async board(): Promise<CollectedGitHub["board"]> {
+    const { board } = this.deps.config;
+    if (!board) return null;
+    try {
+      return await this.deps.github.boardStatuses(board);
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      this.deps.log(
+        `ボードの確認に失敗しました（次の確認でやり直します）: ${error}`,
+      );
+      return { error };
+    }
   }
 
   private async attempt(name: string, fn: () => Promise<void>): Promise<void> {

@@ -3,7 +3,7 @@
  */
 import type { z } from "zod";
 import { Collector } from "../monitor/collector.js";
-import type { LoadedConfig } from "../config/config.js";
+import type { BoardConfig, LoadedConfig } from "../config/config.js";
 import { Executor } from "../monitor/executor.js";
 import {
   emptyKnowledge,
@@ -22,10 +22,12 @@ import {
 } from "../integrations/discord.js";
 import type { GuardContext } from "../agents/guard.js";
 import {
+  type BoardStatuses,
   type FileProposal,
   type GitHub,
   type Issue,
   type MergeResult,
+  type MoveResult,
   mergeProblem,
   type PrComment,
   type PullRequest,
@@ -308,6 +310,42 @@ export class FakeGitHub implements GitHub {
 
   issue(number: number): Promise<Issue> {
     return Promise.resolve({ ...this.issueMap.get(number)! });
+  }
+
+  /** ボードでの、Issue ごとの列 */
+  board = new Map<number, string | null>();
+  /** 列を変えた記録 */
+  moves: { issue: number; from: string; to: string }[] = [];
+  /** ボードを読むと失敗させる */
+  boardFails = false;
+
+  boardStatuses(board: BoardConfig): Promise<BoardStatuses> {
+    void board;
+    if (this.boardFails) {
+      return Promise.reject(new Error("ボードが読めません"));
+    }
+    return Promise.resolve(new Map(this.board));
+  }
+
+  moveBoardIssue(
+    board: BoardConfig,
+    issue: number,
+    from: string,
+    to: string,
+  ): Promise<MoveResult> {
+    void board;
+    if (!this.board.has(issue)) {
+      return Promise.resolve({ moved: false, reason: "ボードにありません" });
+    }
+    if (this.board.get(issue) !== from) {
+      return Promise.resolve({
+        moved: false,
+        reason: `列が ${from} ではありません`,
+      });
+    }
+    this.board.set(issue, to);
+    this.moves.push({ issue, from, to });
+    return Promise.resolve({ moved: true });
   }
 
   mergePullRequest(number: number, requireCi: boolean): Promise<MergeResult> {

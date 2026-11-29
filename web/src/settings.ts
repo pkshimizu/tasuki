@@ -7,6 +7,7 @@ import type { SettingsProblem, SettingsValues } from "../../src/admin/types.js";
 export const SECTIONS = [
   "basic",
   "merge",
+  "board",
   "discord",
   "docs",
   "workspace",
@@ -23,6 +24,8 @@ export function sectionOf(path: string): Section {
   switch (head) {
     case "merge":
       return "merge";
+    case "board":
+      return "board";
     case "discord":
       return "discord";
     case "paths":

@@ -278,6 +278,13 @@ describe("設定のフォーム", () => {
       implementation: "human",
       require_ci: true,
     },
+    board: {
+      owner: "",
+      number: null,
+      field: "Status",
+      backlog: "Backlog",
+      ready: "Ready",
+    },
     discord: {
       channels: { requirements: "1", questions: "2", notices: "3" },
       allowed_users: ["9"],

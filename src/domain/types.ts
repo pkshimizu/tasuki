@@ -130,7 +130,14 @@ export type EventPayload =
       number: number;
       reason: string;
     }
-  | { type: "limit_recovered" };
+  | { type: "limit_recovered" }
+  | {
+      /**
+       * エージェントが動いておらず、待っている出来事も無い。前回の判断のあとに Issue の様子
+       * （開いている Issue とボードの列）が変わったか、起動して初めての確認
+       */
+      type: "idle";
+    };
 
 export type EventType = EventPayload["type"];
 

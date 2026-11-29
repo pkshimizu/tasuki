@@ -427,3 +427,137 @@ describe("ファイルを読む・変更を提案する", () => {
     expect(calls.some((c) => c[0] === "pr")).toBe(false);
   });
 });
+
+describe("ボード", () => {
+  const board = {
+    owner: "octocat",
+    number: 17,
+    field: "Status",
+    backlog: "Backlog",
+    ready: "Ready",
+  };
+  const options = [
+    { id: "o1", name: "Backlog" },
+    { id: "o2", name: "Ready" },
+    { id: "o3", name: "Done" },
+  ];
+  const item = (
+    id: string,
+    number: number,
+    status: string | null,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    id,
+    isArchived: false,
+    content: { number, repository: { nameWithOwner: "owner/name" } },
+    fieldValueByName: status === null ? null : { name: status },
+    ...extra,
+  });
+  const page = (
+    nodes: unknown[],
+    next: string | null = null,
+    fieldOptions = options,
+  ) =>
+    JSON.stringify({
+      data: {
+        repositoryOwner: {
+          projectV2: {
+            id: "P1",
+            field: { id: "F1", options: fieldOptions },
+            items: {
+              pageInfo: { hasNextPage: next !== null, endCursor: next },
+              nodes,
+            },
+          },
+        },
+      },
+    });
+
+  it("このリポジトリの Issue ごとの列を、ページを送って読む", async () => {
+    const calls: string[][] = [];
+    const pages = [
+      page(
+        [
+          item("I1", 1, "Backlog"),
+          item("I2", 2, null),
+          // ほかのリポジトリ・下書き・アーカイブは除く
+          item("I3", 3, "Ready", {
+            content: { number: 3, repository: { nameWithOwner: "other/repo" } },
+          }),
+          { id: "I4", content: {}, fieldValueByName: null },
+          item("I5", 5, "Ready", { isArchived: true }),
+        ],
+        "c1",
+      ),
+      page([item("I6", 6, "Ready")]),
+    ];
+    const exec: Exec = (args) => {
+      calls.push([...args]);
+      return Promise.resolve({ code: 0, stdout: pages.shift()!, stderr: "" });
+    };
+    const github = new GhGitHub("owner/name", exec);
+    const statuses = await github.boardStatuses(board);
+    expect([...statuses]).toEqual([
+      [1, "Backlog"],
+      [2, null],
+      [6, "Ready"],
+    ]);
+    expect(calls[0]).toContain("owner=octocat");
+    expect(calls[1]).toContain("after=c1");
+  });
+
+  it("ボードが読めないか、列が無ければ誤り", async () => {
+    const missing = fakeGh([
+      {
+        when: "api graphql",
+        stdout: JSON.stringify({
+          data: { repositoryOwner: { projectV2: null } },
+        }),
+      },
+    ]);
+    await expect(missing.github.boardStatuses(board)).rejects.toThrow(
+      "ボード octocat の #17 が読めません",
+    );
+    const noReady = fakeGh([
+      { when: "api graphql", stdout: page([], null, [options[0]!]) },
+    ]);
+    await expect(noReady.github.boardStatuses(board)).rejects.toThrow(
+      "列「Ready」がありません",
+    );
+  });
+
+  it("いまの列が Backlog のときだけ Ready に変える", async () => {
+    const { github, calls } = fakeGh([
+      {
+        when: "api graphql -f query=query",
+        stdout: page([item("I1", 1, "Backlog"), item("I2", 2, "Done")]),
+      },
+      { when: "api graphql -f query=mutation", stdout: "{}" },
+    ]);
+    expect(await github.moveBoardIssue(board, 1, "Backlog", "Ready")).toEqual({
+      moved: true,
+    });
+    const mutation = calls.find((c) => c[3]!.startsWith("query=mutation"))!;
+    expect(mutation).toEqual(
+      expect.arrayContaining([
+        "project=P1",
+        "item=I1",
+        "field=F1",
+        "option=o2",
+      ]),
+    );
+
+    expect(await github.moveBoardIssue(board, 2, "Backlog", "Ready")).toEqual({
+      moved: false,
+      reason:
+        "Issue #2 の列は「Done」です（「Backlog」の Issue だけを変えます）",
+    });
+    expect(await github.moveBoardIssue(board, 9, "Backlog", "Ready")).toEqual({
+      moved: false,
+      reason: "Issue #9 はボードにありません",
+    });
+    expect(
+      calls.filter((c) => c[3]!.startsWith("query=mutation")),
+    ).toHaveLength(1);
+  });
+});

@@ -2,9 +2,10 @@
  * 監視スレッド。集める → 司令塔に判断を頼む → 指示を実行する、を繰り返す。
  * 次に何をするかはここでは決めない。
  */
+import { createHash } from "node:crypto";
 import type { RunAgent } from "../agents/agent.js";
-import type { Collector } from "./collector.js";
-import type { LoadedConfig } from "../config/config.js";
+import type { CollectedGitHub, Collector } from "./collector.js";
+import type { Config, LoadedConfig } from "../config/config.js";
 import {
   type Action,
   describeAction,
@@ -14,12 +15,8 @@ import {
 } from "../dispatcher/dispatcher.js";
 import type { KnowledgeProvider } from "../knowledge/knowledge.js";
 import type { Chat } from "../integrations/discord.js";
-import type { Executor } from "./executor.js";
-import {
-  type Issue,
-  type PullRequest,
-  stageOf,
-} from "../integrations/github.js";
+import { type Executor, readiedIssues } from "./executor.js";
+import { stageOf } from "../integrations/github.js";
 import { reviewState } from "../domain/review.js";
 import type { RunStatus } from "../domain/types.js";
 import { type Clock, type Store, systemClock } from "../store/store.js";
@@ -68,9 +65,36 @@ function compact(action: Action, result: string): Record<string, unknown> {
       return { type, number: action.number, result };
     case "complete_requirement":
       return { type, requirementId: action.requirementId, result };
+    case "ready_issue":
+      return { type, number: action.number, result };
     case "wait":
       return { type, reason: action.reason };
   }
+}
+
+/**
+ * 開いている Issue とボードの列の様子を表す値。ボードを使わない設定か、ボードが読めなければ undefined。
+ * 列は Backlog・Ready・それ以外の 3 つに丸める（ボードの自動化が In progress や Done に
+ * 動かすたびに、判断を頼み直さないため）。
+ */
+export function issueState(
+  github: CollectedGitHub,
+  config: Config,
+): string | undefined {
+  const { board } = config;
+  const statuses = github.board;
+  if (!board || !(statuses instanceof Map)) return undefined;
+  const text = github.issues
+    .map((i) => i.number)
+    .sort((a, b) => a - b)
+    .map((n) => {
+      const column = statuses.get(n);
+      const mark =
+        column === board.backlog ? "b" : column === board.ready ? "r" : "o";
+      return `${String(n)}${mark}`;
+    })
+    .join(",");
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
 function defaultSleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -93,6 +117,14 @@ export class Monitor {
   private failures = 0;
   private skipTicks = 0;
   private wake = new AbortController();
+  /**
+   * 最後に司令塔が判断したときの Issue の様子（issueState）。メモリだけに持ち、
+   * 起動し直したら一度は判断を頼む
+   */
+  private lastState: string | undefined;
+  /** 起動ごとの印と、判断を頼めた回数。待っている出来事が無いときの出来事のキーに使う */
+  private readonly boot: string;
+  private dispatched = 0;
   /** 確認の途中で起こされたら、次の待ちを飛ばす */
   private woken = false;
   /** 管理画面に出す、今の様子 */
@@ -106,7 +138,9 @@ export class Monitor {
     github: null,
   };
 
-  constructor(private readonly deps: MonitorDeps) {}
+  constructor(private readonly deps: MonitorDeps) {
+    this.boot = (deps.clock ?? systemClock).now().toISOString();
+  }
 
   snapshot(): MonitorSnapshot {
     return { ...this.state };
@@ -126,10 +160,7 @@ export class Monitor {
     this.wake.abort();
   }
 
-  private situation(github: {
-    issues: Issue[];
-    pullRequests: PullRequest[];
-  }): Situation {
+  private situation(github: CollectedGitHub): Situation {
     const { store, loaded, executor } = this.deps;
     const { config } = loaded;
     const runs = store.recentRuns(RECENT_RUNS + config.limits.agents);
@@ -181,6 +212,14 @@ export class Monitor {
         actions: d.actions,
       })),
       limitUntil: executor.limit?.toISOString() ?? null,
+      board: config.board
+        ? {
+            backlog: config.board.backlog,
+            ready: config.board.ready,
+            statuses: github.board ?? { error: "ボードを読んでいません" },
+            readied: readiedIssues(store),
+          }
+        : null,
     };
   }
 
@@ -199,10 +238,25 @@ export class Monitor {
     }
     this.changed();
 
-    const events = store.pendingEvents();
-    if (events.length === 0) return;
     // GitHub が読めなかったときは、今の状況が分からないので判断を頼まない
     if (!collected.github) return;
+    const state = issueState(collected.github, loaded.config);
+    let events = store.pendingEvents();
+    // ボードを使う設定で、待っている出来事が無く、エージェントを起動する余地があり、
+    // 前回の判断のあとに Issue の様子が変わった（または起動して初めて）なら、判断を頼む
+    if (
+      events.length === 0 &&
+      state !== undefined &&
+      state !== this.lastState &&
+      executor.limit === null &&
+      executor.runningCount < loaded.config.limits.agents
+    ) {
+      store.addEvent(`idle:${this.boot}:${String(this.dispatched)}`, {
+        type: "idle",
+      });
+      events = store.pendingEvents();
+    }
+    if (events.length === 0) return;
     if (executor.limit !== null) return;
     if (this.skipTicks > 0) {
       this.skipTicks--;
@@ -237,6 +291,9 @@ export class Monitor {
     this.failures = 0;
     this.state.dispatcherFailures = 0;
     this.state.lastDispatchError = null;
+    // 判断の途中で様子が変わっていたら、次の確認でもう一度頼むことになる（許容する）
+    if (state !== undefined) this.lastState = state;
+    this.dispatched++;
 
     const { reasoning, actions } = outcome.output;
     log(`司令塔: ${actions.map(describeAction).join("、") || "指示なし"}`);
