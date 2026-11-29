@@ -199,3 +199,56 @@ describe("remoteMatches", () => {
     ).toBe(false);
   });
 });
+
+describe("解決した質問", () => {
+  it("司令塔に渡す一覧から外し、返信が来たら戻して届ける", async () => {
+    const { monitor, agents, chat, store } = harness();
+    await monitor.tick("main");
+    chat.postRequirement("検索がほしい");
+    agents.dispatcher = () =>
+      ok({
+        reasoning: "聞く",
+        actions: [
+          {
+            type: "ask_human",
+            title: "範囲の確認",
+            question: "1. 全文？",
+            target: null,
+          },
+        ],
+      });
+    await monitor.tick("main");
+    const threadId = store.questions()[0]!.threadId;
+
+    chat.reply(threadId, "全文で");
+    agents.dispatcher = () =>
+      ok({
+        reasoning: "答えが出たので閉じる",
+        actions: [
+          { type: "close_question", threadId, message: "全文で進めます" },
+        ],
+      });
+    await monitor.tick("main");
+    expect(chat.threads.get(threadId)!.archived).toBe(true);
+
+    chat.postRequirement("別の要件");
+    agents.dispatcher = () => ok({ reasoning: "待つ", actions: [] });
+    await monitor.tick("main");
+    const afterClose = agents.runs
+      .filter((r) => r.name === "dispatcher")
+      .at(-1)!;
+    const questionsOf = (prompt: string) =>
+      prompt
+        .split("## 質問スレッド（解決していないもの）")[1]!
+        .split("## ")[0]!;
+    expect(questionsOf(afterClose.prompt)).not.toContain("範囲の確認");
+
+    // 閉じたあとに人が返信すると、スレッドが開き直され、一覧に戻って返信が届く
+    chat.reply(threadId, "やっぱり件名だけ");
+    await monitor.tick("main");
+    const reopened = agents.runs.filter((r) => r.name === "dispatcher").at(-1)!;
+    expect(newEvents(reopened.prompt)).toContain("やっぱり件名だけ");
+    expect(questionsOf(reopened.prompt)).toContain("「範囲の確認」");
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
+  });
+});

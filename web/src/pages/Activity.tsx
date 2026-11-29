@@ -35,6 +35,7 @@ const DIRECTIVE_TYPES: Directive["type"][] = [
   "merge_pr",
   "complete_requirement",
   "ready_issue",
+  "close_question",
   "wait",
 ];
 const ROLES: WorkerRole[] = [

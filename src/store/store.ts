@@ -47,6 +47,8 @@ export interface Question {
   lastReadId: string | null;
   /** 人の返信を 1 度でも読んだか */
   answered: boolean;
+  /** 司令塔が解決済みにした時刻。解決していなければ null */
+  resolvedAt: string | null;
   createdAt: string;
 }
 
@@ -102,9 +104,16 @@ export interface Store {
   completeRequirement(id: string): boolean;
 
   addQuestion(
-    input: Omit<Question, "lastReadId" | "answered" | "createdAt">,
+    input: Omit<
+      Question,
+      "lastReadId" | "answered" | "resolvedAt" | "createdAt"
+    >,
   ): void;
   questions(): Question[];
+  /** 質問を解決済みにする。無いか、もう解決済みなら false */
+  resolveQuestion(threadId: string): boolean;
+  /** 解決済みの質問に返信が来た。解決済みを外す */
+  reopenQuestion(threadId: string): void;
   /** 読んだ位置を進める。answered が true なら、返信ありにする */
   setQuestionRead(
     threadId: string,
@@ -274,6 +283,9 @@ export class SqliteStore implements Store {
     if (!has("questions", "origin")) {
       this.db.exec("ALTER TABLE questions ADD COLUMN origin TEXT");
     }
+    if (!has("questions", "resolved_at")) {
+      this.db.exec("ALTER TABLE questions ADD COLUMN resolved_at TEXT");
+    }
     if (!has("runs", "requirement")) {
       this.db.exec("ALTER TABLE runs ADD COLUMN requirement TEXT");
     }
@@ -379,7 +391,10 @@ export class SqliteStore implements Store {
   }
 
   addQuestion(
-    input: Omit<Question, "lastReadId" | "answered" | "createdAt">,
+    input: Omit<
+      Question,
+      "lastReadId" | "answered" | "resolvedAt" | "createdAt"
+    >,
   ): void {
     this.db
       .prepare(
@@ -407,8 +422,24 @@ export class SqliteStore implements Store {
       origin: (r.origin as Role | null) ?? null,
       lastReadId: (r.last_read_id as string | null) ?? null,
       answered: r.answered === 1,
+      resolvedAt: (r.resolved_at as string | null) ?? null,
       createdAt: r.created_at as string,
     }));
+  }
+
+  resolveQuestion(threadId: string): boolean {
+    const r = this.db
+      .prepare(
+        "UPDATE questions SET resolved_at = ? WHERE thread_id = ? AND resolved_at IS NULL",
+      )
+      .run(this.now(), threadId);
+    return Number(r.changes) > 0;
+  }
+
+  reopenQuestion(threadId: string): void {
+    this.db
+      .prepare("UPDATE questions SET resolved_at = NULL WHERE thread_id = ?")
+      .run(threadId);
   }
 
   setQuestionRead(

@@ -168,6 +168,15 @@ describe("buildApp", () => {
       origin: null,
     });
     store.setQuestionRead("t2", "9", true);
+    // 返信が無いまま解決済みにした質問は数えない
+    store.addQuestion({
+      threadId: "t3",
+      title: "q",
+      body: "b",
+      target: null,
+      origin: null,
+    });
+    store.resolveQuestion("t3");
     expect(buildApp(sources).needsAction).toEqual({
       questions: 1,
       pullRequests: 1,
@@ -194,6 +203,15 @@ describe("buildDashboard", () => {
       origin: null,
     });
     store.setQuestionRead("t2", "9", true);
+    // 返信が無いまま解決済みにした質問も、返信待ちに数えない
+    store.addQuestion({
+      threadId: "t3",
+      title: "要らなくなった質問",
+      body: "b",
+      target: null,
+      origin: null,
+    });
+    store.resolveQuestion("t3");
     expect(buildDashboard(sources).awaitingReply).toEqual([
       {
         threadId: "t1",
@@ -394,6 +412,16 @@ describe("buildDashboard", () => {
 });
 
 describe("toDirective", () => {
+  it("質問を閉じる指示を読む", () => {
+    expect(
+      toDirective({
+        type: "close_question",
+        threadId: "t1",
+        result: "質問を解決済みにして、スレッドをアーカイブした",
+      }),
+    ).toMatchObject({ type: "close_question", outcome: "done" });
+  });
+
   it("Ready に上げる指示を読む", () => {
     expect(
       toDirective({ type: "ready_issue", number: 3, result: "Ready に上げた" }),
@@ -494,7 +522,14 @@ describe("前の版の記録", () => {
       target: null,
       origin: "planner",
     });
-    expect(store.questions()[1]).toMatchObject({ origin: "planner" });
+    expect(store.questions()[1]).toMatchObject({
+      origin: "planner",
+      resolvedAt: null,
+    });
+    expect(store.resolveQuestion("t1")).toBe(true);
+    expect(store.resolveQuestion("t1")).toBe(false);
+    store.reopenQuestion("t1");
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
     store.close();
     // もう一度開いても、列を二重に足そうとしない
     new SqliteStore(file).close();

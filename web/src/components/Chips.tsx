@@ -61,6 +61,12 @@ export function directiveLabel(
       };
     case "complete_requirement":
       return { label: t.directive.complete, icon: ICONS.check, role: null };
+    case "close_question":
+      return {
+        label: t.directive.closeQuestion,
+        icon: ICONS.check,
+        role: null,
+      };
     case "ready_issue":
       return {
         label: t.directive.ready(

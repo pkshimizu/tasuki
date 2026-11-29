@@ -415,6 +415,120 @@ describe("質問", () => {
   });
 });
 
+describe("質問を閉じる", () => {
+  const ask: Action = {
+    type: "ask_human",
+    title: "進め方の確認",
+    question: "1. どちらにしますか",
+    target: null,
+  };
+
+  it("締めの一言を書いてアーカイブし、解決済みにする", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual(["質問を解決済みにして、スレッドをアーカイブした"]);
+    expect(chat.threadPosts).toEqual([{ threadId, text: "A で進めます" }]);
+    expect(chat.threads.get(threadId)!.archived).toBe(true);
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+
+    // もう一度閉じても、締めの一言を重ねない
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual([`見送り: 質問 ${threadId} はもう解決済みです`]);
+    expect(chat.threadPosts).toHaveLength(1);
+  });
+
+  it("まだ読んでいない返信があれば閉じない", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.reply(threadId, "1 で");
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "" },
+      ]),
+    ).toEqual(["見送り: まだ読んでいない返信があります（次の確認で届きます）"]);
+    expect(chat.threads.get(threadId)!.archived).toBe(false);
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
+  });
+
+  it("アーカイブできなくても解決済みにし、閉じ直しても締めの一言を重ねない", async () => {
+    const { executor, chat, store, logs } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.archiveFails = true;
+    const close: Action = {
+      type: "close_question",
+      threadId,
+      message: "A で進めます",
+    };
+    const [result] = await executor.execute([close]);
+    expect(result).toMatch(
+      /^失敗: 解決済みにしましたが、スレッドをアーカイブできませんでした/,
+    );
+    expect(logs.join("\n")).toContain("アーカイブできませんでした");
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+    expect(await executor.execute([close])).toEqual([
+      `見送り: 質問 ${threadId} はもう解決済みです`,
+    ]);
+    expect(chat.threadPosts).toHaveLength(1);
+  });
+
+  it("閉じるあいだに返信が来たら、開き直す", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.onArchive = (id) => {
+      chat.onArchive = undefined;
+      chat.threads.get(id)!.replies.push({
+        id: "9999",
+        authorId: "u1",
+        authorName: "清水",
+        content: "待って",
+      });
+    };
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "" },
+      ]),
+    ).toEqual([
+      "見送り: 閉じるあいだに返信が来たので、開き直しました（次の確認で届きます）",
+    ]);
+    expect(chat.threads.get(threadId)!.archived).toBe(false);
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
+  });
+
+  it("Discord で消されたスレッドの質問は、解決済みにだけする", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.deletedThreads.add(threadId);
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual(["スレッドが Discord に無いので、質問を解決済みにだけした"]);
+    expect(chat.threadPosts).toEqual([]);
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+  });
+
+  it("無い質問は見送る", async () => {
+    const { executor } = setup();
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId: "999", message: "" },
+      ]),
+    ).toEqual(["見送り: 質問 999 がありません"]);
+  });
+});
+
 describe("マージの門番", () => {
   it("設定が auto で CI が合格していればマージする", async () => {
     const { executor, github, events } = setup(

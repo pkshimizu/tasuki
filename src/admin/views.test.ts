@@ -401,13 +401,15 @@ describe("質問", () => {
       });
     }
     s.store.setQuestionRead("t3", "9", true);
+    s.store.resolveQuestion("t2");
     const list = s.get<QuestionItem[]>("/api/questions");
-    expect(list.map((q) => [q.threadId, q.answered])).toEqual([
-      ["t2", false],
-      ["t1", false],
-      ["t3", true],
+    // 解決済みは最後
+    expect(list.map((q) => [q.threadId, q.answered, q.resolved])).toEqual([
+      ["t1", false, false],
+      ["t3", true, false],
+      ["t2", false, true],
     ]);
-    expect(list[0]).toMatchObject({
+    expect(list[2]).toMatchObject({
       origin: "dispatcher",
       body: "1. どちらにしますか",
       url: "https://discord.test/t2",

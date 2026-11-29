@@ -9,7 +9,7 @@ import { type LoadedConfig, ROLE_LABELS } from "../config/config.js";
 import type { Action } from "../dispatcher/dispatcher.js";
 import type { ExecutorSnapshot } from "../admin/dashboard.js";
 import type { KnowledgeProvider } from "../knowledge/knowledge.js";
-import type { Chat } from "../integrations/discord.js";
+import { type Chat, DiscordError } from "../integrations/discord.js";
 import {
   type GitHub,
   type PullRequest,
@@ -220,11 +220,63 @@ export class Executor {
         await chat.notify(action.message);
         return "要件を完了にして、お知らせチャンネルに書いた";
       }
+      case "close_question":
+        return this.closeQuestion(action.threadId, action.message);
       case "ready_issue":
         return this.readyIssue(action.number);
       case "wait":
         return "何もしない";
     }
+  }
+
+  /**
+   * 質問を解決済みにして、スレッドに締めの一言を書いてアーカイブする。
+   * まだ読んでいない人の返信があれば閉じない（次の確認で返信が届く）。
+   */
+  private async closeQuestion(
+    threadId: string,
+    message: string,
+  ): Promise<string> {
+    const { store, chat, log } = this.deps;
+    const question = store.questions().find((q) => q.threadId === threadId);
+    if (!question) return `見送り: 質問 ${threadId} がありません`;
+    if (question.resolvedAt !== null) {
+      return `見送り: 質問 ${threadId} はもう解決済みです`;
+    }
+    const unreadReplies = async () =>
+      (await chat.threadReplies(threadId, question.lastReadId ?? undefined))
+        .messages.length > 0;
+    let unread;
+    try {
+      unread = await unreadReplies();
+    } catch (e) {
+      // Discord でスレッドが消された。閉じる先が無いので、解決済みにだけする
+      if (e instanceof DiscordError && e.status === 404) {
+        store.resolveQuestion(threadId);
+        return "スレッドが Discord に無いので、質問を解決済みにだけした";
+      }
+      throw e;
+    }
+    if (unread) {
+      return "見送り: まだ読んでいない返信があります（次の確認で届きます）";
+    }
+    if (message.trim() !== "") await chat.postToThread(threadId, message);
+    // 先に解決済みにする（アーカイブに失敗しても、締めの一言を何度も書かないため）
+    store.resolveQuestion(threadId);
+    try {
+      await chat.archiveThread(threadId);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      log(`質問のスレッド ${threadId} をアーカイブできませんでした: ${reason}`);
+      return `失敗: 解決済みにしましたが、スレッドをアーカイブできませんでした: ${reason}`;
+    }
+    // 確かめてからアーカイブするまでのあいだに返信が来ていたら、開き直して次の確認で届ける
+    if (await unreadReplies()) {
+      store.reopenQuestion(threadId);
+      await chat.archiveThread(threadId, false);
+      return "見送り: 閉じるあいだに返信が来たので、開き直しました（次の確認で届きます）";
+    }
+    return "質問を解決済みにして、スレッドをアーカイブした";
   }
 
   /** ボードで、Issue の列を Backlog から Ready に変える（ほかの列には動かさない） */

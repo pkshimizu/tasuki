@@ -65,6 +65,8 @@ function compact(action: Action, result: string): Record<string, unknown> {
       return { type, number: action.number, result };
     case "complete_requirement":
       return { type, requirementId: action.requirementId, result };
+    case "close_question":
+      return { type, threadId: action.threadId, result };
     case "ready_issue":
       return { type, number: action.number, result };
     case "wait":
@@ -170,12 +172,15 @@ export class Monitor {
         author: r.author,
         content: r.content,
       })),
-      questions: store.questions().map((q) => ({
-        threadId: q.threadId,
-        title: q.title,
-        target: q.target,
-        answered: q.answered,
-      })),
+      questions: store
+        .questions()
+        .filter((q) => q.resolvedAt === null)
+        .map((q) => ({
+          threadId: q.threadId,
+          title: q.title,
+          target: q.target,
+          answered: q.answered,
+        })),
       issues: github.issues,
       pullRequests: github.pullRequests.map((pr) => {
         const stage = stageOf(pr.files, config.paths);

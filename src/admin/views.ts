@@ -312,12 +312,14 @@ export function buildQuestions(s: ViewSources): QuestionItem[] {
       origin: q.origin,
       target: q.target,
       answered: q.answered,
+      resolved: q.resolvedAt !== null,
       createdAt: q.createdAt,
       url: s.threadUrl(q.threadId) ?? null,
     }))
     .sort(
       (a, b) =>
-        // 返信待ちを上に、その中では新しい順
+        // 返信待ち・返信あり・解決済みの順に、その中では新しい順
+        Number(a.resolved) - Number(b.resolved) ||
         Number(a.answered) - Number(b.answered) ||
         b.createdAt.localeCompare(a.createdAt),
     );

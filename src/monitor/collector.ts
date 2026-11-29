@@ -155,6 +155,8 @@ export class Collector {
         q.lastReadId ?? undefined,
       );
       const lastReply = messages.at(-1);
+      // 解決済みの質問に人が返信した（Discord がスレッドを開き直した）。もう一度司令塔に見せる
+      if (lastReply && q.resolvedAt !== null) store.reopenQuestion(q.threadId);
       if (lastReply) {
         store.addEvent(`answer:${q.threadId}:${lastReply.id}`, {
           type: "question_answered",

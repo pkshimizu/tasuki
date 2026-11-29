@@ -118,7 +118,9 @@ function row(
     url: s.requirementUrl(r.id) ?? null,
     counts: {
       questions: l?.questions.length ?? 0,
-      waiting: l?.questions.filter((q) => !q.answered).length ?? 0,
+      waiting:
+        l?.questions.filter((q) => !q.answered && q.resolvedAt === null)
+          .length ?? 0,
       issues: l?.issues.size ?? 0,
       pullRequests: l?.pullRequests.size ?? 0,
     },
@@ -148,7 +150,8 @@ function related(
       id: `question:${q.threadId}`,
       title: q.title,
       origin: q.origin,
-      done: q.answered,
+      done: q.answered || q.resolvedAt !== null,
+      resolved: q.resolvedAt !== null,
       at: q.createdAt,
       url: s.threadUrl(q.threadId) ?? null,
     });

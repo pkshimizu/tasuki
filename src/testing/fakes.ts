@@ -18,6 +18,7 @@ import type { DispatchDecision } from "../dispatcher/dispatcher.js";
 import {
   type Chat,
   type ChatMessage,
+  DiscordError,
   compareIds,
 } from "../integrations/discord.js";
 import type { GuardContext } from "../agents/guard.js";
@@ -71,12 +72,12 @@ export class FakeChat implements Chat {
     return id;
   }
 
-  /** 人が質問スレッドに返信する */
+  /** 人が質問スレッドに返信する（アーカイブしたスレッドは、Discord と同じく開き直す） */
   reply(threadId: string, content: string, authorName = "清水"): string {
     const id = this.id();
-    this.threads
-      .get(threadId)!
-      .replies.push({ id, authorId: "u1", authorName, content });
+    const thread = this.threads.get(threadId)!;
+    thread.replies.push({ id, authorId: "u1", authorName, content });
+    thread.archived = false;
     return id;
   }
 
@@ -112,6 +113,9 @@ export class FakeChat implements Chat {
 
   threadReplies(threadId: string, after: string | undefined) {
     this.check();
+    if (this.deletedThreads.has(threadId)) {
+      return Promise.reject(new DiscordError(404, "Unknown Channel"));
+    }
     const replies = this.threads.get(threadId)?.replies ?? [];
     const messages = replies.filter(
       (m) => after === undefined || compareIds(m.id, after) > 0,
@@ -124,6 +128,22 @@ export class FakeChat implements Chat {
 
   postToThread(threadId: string, text: string): Promise<void> {
     this.threadPosts.push({ threadId, text });
+    return Promise.resolve();
+  }
+
+  /** Discord で消されたスレッド */
+  deletedThreads = new Set<string>();
+  /** アーカイブすると失敗させる */
+  archiveFails = false;
+  /** アーカイブしたときに呼ぶ（その間に人が返信する場面を試すため） */
+  onArchive: ((threadId: string) => void) | undefined;
+
+  archiveThread(threadId: string, archived = true): Promise<void> {
+    if (archived && this.archiveFails) {
+      return Promise.reject(new Error("Discord PATCH が失敗しました（403）"));
+    }
+    this.threads.get(threadId)!.archived = archived;
+    if (archived) this.onArchive?.(threadId);
     return Promise.resolve();
   }
 
