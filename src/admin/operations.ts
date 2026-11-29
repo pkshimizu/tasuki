@@ -21,6 +21,8 @@ export interface Operations {
 export interface SettingsOperations {
   preview(body: unknown): Promise<SettingsPreview>;
   save(body: unknown): Promise<SettingsSaveResult>;
+  /** 手元の設定ファイルを PR にする */
+  proposeLocal(body: unknown): Promise<SettingsSaveResult>;
 }
 
 /**
@@ -38,6 +40,9 @@ export function adminOperations(
       return settings.preview(body);
     }
     if (settings && path === "/api/settings/save") return settings.save(body);
+    if (settings && path === "/api/settings/propose-local") {
+      return settings.proposeLocal(body);
+    }
     if (path === "/api/ops/stop") return ops.stop();
     if (path === "/api/ops/restart") return ops.restart();
     const abort = /^\/api\/ops\/runs\/(\d{1,12})\/abort$/.exec(path);

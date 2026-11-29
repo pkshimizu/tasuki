@@ -5,6 +5,7 @@
  * 書き換えたファイルを新しいブランチにコミットして、PR を作る（既定のブランチには直接書かない）。
  * 入力の点検は、設定の読み込みと同じ決まり（parseConfig）で行う。
  */
+import { createHash } from "node:crypto";
 import { isMap, parseDocument } from "yaml";
 import { z } from "zod";
 import {
@@ -22,6 +23,7 @@ import { KNOWLEDGE_KINDS } from "../knowledge/knowledge.js";
 import type { Clock } from "../store/store.js";
 import type {
   DiffLine,
+  LocalSettings,
   SettingsData,
   SettingsPreview,
   SettingsProblem,
@@ -31,8 +33,15 @@ import type {
 
 export const SETTINGS_FILE = `${CONFIG_DIR}/${CONFIG_FILE}`;
 
+/** 手元の設定ファイル */
+export interface LocalFile {
+  text: string;
+}
+
 export interface SettingsSources {
   repo: string;
+  /** 手元（Tasuki を動かしているフォルダ）の設定ファイルを読む。無ければ undefined */
+  local: () => LocalFile | undefined;
   github: Pick<GitHub, "fileOnDefault" | "proposeFile">;
   defaultBranch: string;
   /** いま動いている設定 */
@@ -315,6 +324,49 @@ function describe(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** 手元のファイルの中身の印（画面を開いたあとに変わったかを見分ける） */
+function localSha(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+/** 手元の設定ファイルの誤り。github.repo が動いている Tasuki と違うのも誤りにする */
+function localProblems(text: string, repo: string): SettingsProblem[] {
+  let config;
+  try {
+    config = parseConfig(text);
+  } catch (e) {
+    if (!(e instanceof ConfigError)) throw e;
+    return e.problems.map(splitProblem);
+  }
+  if (config.github.repo !== repo) {
+    return [
+      {
+        path: "github.repo",
+        message: `いま動いている Tasuki の対象（${repo}）と違います`,
+      },
+    ];
+  }
+  return [];
+}
+
+/** 手元の設定ファイルを、既定のブランチのもの（無ければ undefined）と比べる */
+function compareLocal(
+  s: SettingsSources,
+  onDefault: string | undefined,
+): LocalSettings | null {
+  const local = s.local();
+  if (!local) return null;
+  return {
+    sha: localSha(local.text),
+    differs: local.text !== onDefault,
+    diff:
+      local.text === onDefault
+        ? []
+        : withContext(lineDiff(onDefault ?? "", local.text)),
+    problems: localProblems(local.text, s.repo),
+  };
+}
+
 export async function buildSettings(s: SettingsSources): Promise<SettingsData> {
   const base: SettingsData = {
     repo: s.repo,
@@ -326,6 +378,7 @@ export async function buildSettings(s: SettingsSources): Promise<SettingsData> {
     error: null,
     tokenSet: s.tokenSet,
     differsFromRunning: false,
+    local: null,
   };
   let file;
   try {
@@ -333,15 +386,17 @@ export async function buildSettings(s: SettingsSources): Promise<SettingsData> {
   } catch (e) {
     return { ...base, error: describe(e) };
   }
-  if (!file) return { ...base, error: "not_found" };
+  const local = compareLocal(s, file?.text);
+  if (!file) return { ...base, local, error: "not_found" };
   let config;
   try {
     config = parseConfig(file.text);
   } catch (e) {
-    return { ...base, sha: file.sha, error: describe(e) };
+    return { ...base, local, sha: file.sha, error: describe(e) };
   }
   return {
     ...base,
+    local,
     sha: file.sha,
     values: valuesOf(config),
     differsFromRunning: JSON.stringify(config) !== JSON.stringify(s.running),
@@ -362,6 +417,8 @@ const BAD_REQUEST: SettingsProblem = {
   path: "",
   message: "画面から届いた値が読めません。画面を読み込み直してください",
 };
+const LOCAL_CONFLICT =
+  "既定のブランチか手元の設定ファイルが、画面を開いたあとに変わっています。画面を読み込み直してください";
 const CONFLICT =
   "既定のブランチの設定が、画面を開いたあとに変わっています。画面を読み込み直してください";
 
@@ -391,6 +448,74 @@ export async function previewSettings(
 function branchName(now: Date): string {
   const stamp = now.toISOString().replace(/\D/g, "").slice(0, 14);
   return `tasuki/config-${stamp}`;
+}
+
+const localRequestSchema = z.strictObject({
+  /** 画面を開いたときの、既定のブランチのファイルの印。無かったなら null */
+  sha: text.nullable(),
+  /** 画面を開いたときの、手元のファイルの印 */
+  localSha: text,
+});
+
+/** 手元の設定ファイルを、そのまま既定のブランチへの PR にする */
+export async function proposeLocalSettings(
+  s: SettingsSources,
+  body: unknown,
+): Promise<SettingsSaveResult> {
+  const request = localRequestSchema.safeParse(body);
+  if (!request.success) {
+    return { ok: false, reason: "invalid", detail: BAD_REQUEST.message };
+  }
+  let file;
+  try {
+    file = await s.github.fileOnDefault(SETTINGS_FILE);
+  } catch (e) {
+    return { ok: false, reason: "failed", detail: describe(e) };
+  }
+  const local = s.local();
+  if (
+    (file?.sha ?? null) !== request.data.sha ||
+    !local ||
+    localSha(local.text) !== request.data.localSha
+  ) {
+    return { ok: false, reason: "conflict", detail: LOCAL_CONFLICT };
+  }
+  const problems = localProblems(local.text, s.repo);
+  if (problems.length > 0) {
+    return {
+      ok: false,
+      reason: "invalid",
+      detail: problems
+        .map((p) => (p.path ? `${p.path}: ${p.message}` : p.message))
+        .join("\n"),
+    };
+  }
+  if (file?.text === local.text) {
+    return { ok: false, reason: "unchanged", detail: "" };
+  }
+  const title = file
+    ? "chore: Tasuki の設定を手元の設定に合わせる"
+    : "chore: Tasuki の設定を足す";
+  try {
+    const pr = await s.github.proposeFile({
+      path: SETTINGS_FILE,
+      text: local.text,
+      sha: file?.sha,
+      branch: branchName(s.clock.now()),
+      message: title,
+      title,
+      body: [
+        file
+          ? "Tasuki の管理画面から、Tasuki を動かしているフォルダの設定ファイルを、既定のブランチに入れます。"
+          : "Tasuki の管理画面から、Tasuki を動かしているフォルダの設定ファイルを、既定のブランチに足します。",
+        "",
+        "マージしたあと、Tasuki を動かしている PC の対象リポジトリのフォルダで `git pull` してください（手元のファイルと同じ内容なので、動いている設定は変わりません）。",
+      ].join("\n"),
+    });
+    return { ok: true, number: pr.number, url: pr.url };
+  } catch (e) {
+    return { ok: false, reason: "failed", detail: describe(e) };
+  }
 }
 
 /** 変更をコミットして PR を作る */

@@ -72,8 +72,8 @@ export interface RepoFile {
 export interface FileProposal {
   path: string;
   text: string;
-  /** 書き換える前の中身の印 */
-  sha: string;
+  /** 書き換える前の中身の印。新しく足すファイルなら undefined */
+  sha: string | undefined;
   /** 新しく作るブランチ */
   branch: string;
   /** コミットのメッセージ */

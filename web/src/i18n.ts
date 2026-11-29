@@ -407,6 +407,19 @@ const ja = {
       `既定のブランチ（${branch}）の ${file} を読めません。ファイルを直してから、読み込み直してください`,
     differs: (branch: string) =>
       `既定のブランチ（${branch}）の設定が、いま動いている設定と違います。対象リポジトリのフォルダで git pull してから再起動すると、反映されます。`,
+    localDiffers: (file: string, branch: string) =>
+      `手元の ${file} が、既定のブランチ（${branch}）のものと違います`,
+    localOnly: (file: string) =>
+      `手元には ${file} があります。PR にすると、既定のブランチに足せます`,
+    localHelp:
+      "Tasuki は手元のファイルの設定で動いています。手元の内容をそのまま PR にすると、既定のブランチにそろえられます",
+    localDirty:
+      "フォームに変更があるあいだは、手元の設定を PR にできません。フォームの変更を取り消してください",
+    localReview: "差分を確認して手元の設定を PR にする",
+    localConfirmTitle: (file: string) => `手元の設定の PR — ${file}`,
+    localConfirmBody: (branch: string) =>
+      `既定のブランチ（${branch}）の設定を、手元のファイルの内容に置き換える PR を作ります。手元のファイルは変えません。`,
+    localConfirm: "PR を作る",
     saved: (n: number) => `PR #${String(n)} を作りました`,
     savedHelp:
       "マージしたあと、対象リポジトリのフォルダで git pull してから再起動すると反映されます。",
@@ -915,6 +928,20 @@ const en: Messages = {
       `Could not read ${file} on the default branch (${branch}). Fix the file, then reload`,
     differs: (branch) =>
       `The settings on the default branch (${branch}) differ from the running settings. Run git pull in the target repository folder, then restart to apply them.`,
+    localDiffers: (file, branch) =>
+      `The local ${file} differs from the one on the default branch (${branch})`,
+    localOnly: (file) =>
+      `There is a local ${file}. Create a pull request to add it to the default branch`,
+    localHelp:
+      "Tasuki runs with the local file. Create a pull request with the local contents to bring the default branch in line",
+    localDirty:
+      "While the form has changes, the local settings cannot be proposed. Discard the form changes first",
+    localReview: "Review the diff and propose the local settings",
+    localConfirmTitle: (file) =>
+      `Pull request for the local settings — ${file}`,
+    localConfirmBody: (branch) =>
+      `Creates a pull request that replaces the settings on the default branch (${branch}) with the local file. The local file is not changed.`,
+    localConfirm: "Create pull request",
     saved: (n) => `Created pull request #${String(n)}`,
     savedHelp:
       "After merging, run git pull in the target repository folder, then restart to apply it.",
