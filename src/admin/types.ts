@@ -415,6 +415,20 @@ export interface SettingsData {
   tokenSet: boolean;
   /** 既定のブランチの設定が、いま動いている設定と違うか */
   differsFromRunning: boolean;
+  /** 手元（Tasuki を動かしているフォルダ）の設定ファイル。無ければ null */
+  local: LocalSettings | null;
+}
+
+/** 手元の設定ファイルと、既定のブランチの設定ファイルの比べ */
+export interface LocalSettings {
+  /** 手元のファイルの中身の印 */
+  sha: string;
+  /** 既定のブランチの中身と違うか（既定のブランチに無ければ true） */
+  differs: boolean;
+  /** 既定のブランチから手元への差分（変わった行の前後だけ） */
+  diff: DiffLine[];
+  /** 手元のファイルの誤り（設定の読み込みと同じ決まり）。誤りがあれば PR にできない */
+  problems: SettingsProblem[];
 }
 
 export interface SettingsPreview {

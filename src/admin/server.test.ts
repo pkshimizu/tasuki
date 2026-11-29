@@ -64,6 +64,14 @@ async function start(extra: { port?: number; staticDir?: string } = {}) {
             detail: "",
           });
         },
+        proposeLocal: (body) => {
+          bodies.push(body);
+          return Promise.resolve({
+            ok: false,
+            reason: "conflict",
+            detail: "",
+          });
+        },
       },
     ),
     port: extra.port ?? 0,
@@ -406,6 +414,16 @@ describe("本文つきの操作（設定）", () => {
     const save = await get(p, "/api/settings/save", page(p), "POST", body);
     expect(save.status).toBe(409);
     expect(JSON.parse(save.body)).toMatchObject({ reason: "unchanged" });
+    // 手元の設定を PR にする操作も、同じように本文を受け取る
+    const local = await get(
+      p,
+      "/api/settings/propose-local",
+      page(p),
+      "POST",
+      JSON.stringify({ sha: null, localSha: "l1" }),
+    );
+    expect(local.status).toBe(409);
+    expect(bodies.at(-1)).toEqual({ sha: null, localSha: "l1" });
   });
 
   it("読めない本文・大きすぎる本文は断る", async () => {

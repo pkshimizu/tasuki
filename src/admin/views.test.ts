@@ -88,6 +88,7 @@ function setup(extraYaml = "") {
     }),
     settings: {
       repo: "owner/name",
+      local: () => undefined,
       github,
       defaultBranch: "main",
       running: testConfig(extraYaml),

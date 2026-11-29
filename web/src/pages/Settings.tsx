@@ -1,5 +1,6 @@
 /**
  * 設定。既定のブランチの .tasuki/config.yaml をフォームで変え、保存すると PR を作る。
+ * 手元（Tasuki を動かしているフォルダ）の設定ファイルが違えば、それをそのまま PR にもできる。
  */
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type {
@@ -564,6 +565,7 @@ export function Settings({ t }: { t: Messages }) {
     result: SettingsPreview;
   } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [proposingLocal, setProposingLocal] = useState(false);
   const [saved, setSaved] = useState<{ number: number; url: string } | null>(
     null,
   );
@@ -625,6 +627,21 @@ export function Settings({ t }: { t: Messages }) {
     }
     if (!result) return t.ops.errors.failed;
     const text = s.saveErrors[result.reason];
+    return result.detail ? `${text}\n${result.detail}` : text;
+  };
+
+  const proposeLocal = async (): Promise<string | null> => {
+    const result = await postJson<SettingsSaveResult>(
+      "/api/settings/propose-local",
+      { sha, localSha: data?.local?.sha ?? "" },
+    );
+    if (result?.ok) {
+      setSaved({ number: result.number, url: result.url });
+      await load();
+      return null;
+    }
+    if (!result) return t.ops.errors.failed;
+    const text = s.localErrors[result.reason];
     return result.detail ? `${text}\n${result.detail}` : text;
   };
 
@@ -698,6 +715,31 @@ export function Settings({ t }: { t: Messages }) {
           </button>
         </div>
       )}
+      {data.local?.differs && (
+        <div className="card set-banner" role="note">
+          <strong>
+            {data.error === "not_found"
+              ? s.localOnly(data.file)
+              : s.localDiffers(data.file, data.branch)}
+          </strong>
+          <span>{dirty ? s.localDirty : s.localHelp}</span>
+          {data.local.problems.map((p, i) => (
+            <span key={i} className="set-error">
+              {p.path ? `${p.path}: ${p.message}` : p.message}
+            </span>
+          ))}
+          <button
+            type="button"
+            className="button sm"
+            disabled={dirty || data.local.problems.length > 0 || saved !== null}
+            onClick={() => {
+              setProposingLocal(true);
+            }}
+          >
+            {s.localReview}
+          </button>
+        </div>
+      )}
       {data.differsFromRunning && (
         <div className="card set-banner" role="note">
           <span>{s.differs(data.branch)}</span>
@@ -744,6 +786,21 @@ export function Settings({ t }: { t: Messages }) {
           </div>
           <Sections form={form} data={data} changed={changed} />
         </>
+      )}
+      {proposingLocal && data.local && (
+        <ConfirmDialog
+          t={t}
+          wide
+          title={s.localConfirmTitle(data.file)}
+          confirm={s.localConfirm}
+          run={proposeLocal}
+          onClose={() => {
+            setProposingLocal(false);
+          }}
+        >
+          <p>{s.localConfirmBody(data.branch)}</p>
+          <Diff t={t} lines={data.local.diff} />
+        </ConfirmDialog>
       )}
       {confirming && preview && (
         <ConfirmDialog

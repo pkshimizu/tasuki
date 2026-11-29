@@ -1,11 +1,14 @@
 /**
  * tasuki start: 本物の部品を組み立てて、監視スレッドを常駐させる。
  */
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { adminOperations, type Operations } from "../admin/operations.js";
 import { adminRoutes } from "../admin/routes.js";
 import {
   previewSettings,
+  proposeLocalSettings,
   saveSettings,
   type SettingsSources,
 } from "../admin/settings.js";
@@ -20,7 +23,13 @@ import {
   backfillRunRequirements,
   Collector,
 } from "../monitor/collector.js";
-import { ConfigError, discordToken, loadConfig } from "../config/config.js";
+import {
+  CONFIG_DIR,
+  CONFIG_FILE,
+  ConfigError,
+  discordToken,
+  loadConfig,
+} from "../config/config.js";
 import { DiscordChat } from "../integrations/discord.js";
 import { commandExec, run } from "../integrations/exec.js";
 import { Executor } from "../monitor/executor.js";
@@ -216,6 +225,12 @@ async function session(
     const worktreesDir = worktreeRoot(repo);
     const settings: SettingsSources = {
       repo,
+      local: () => {
+        const file = join(dir, CONFIG_DIR, CONFIG_FILE);
+        return existsSync(file)
+          ? { text: readFileSync(file, "utf8") }
+          : undefined;
+      },
       github,
       defaultBranch,
       running: config,
@@ -260,6 +275,7 @@ async function session(
         operations: adminOperations(operations, {
           preview: (body) => previewSettings(settings, body),
           save: (body) => saveSettings(settings, body),
+          proposeLocal: (body) => proposeLocalSettings(settings, body),
         }),
         hub,
         // dist/cli から見て、ビルドした画面は dist/web にある

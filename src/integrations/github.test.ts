@@ -405,6 +405,24 @@ describe("ファイルを読む・変更を提案する", () => {
     ]);
   });
 
+  it("新しく足すファイルのときは、sha を送らない", async () => {
+    const inputs: (string | undefined)[] = [];
+    const { github } = fakeGh([
+      { when: "api repos/owner/name --jq", stdout: "main\n" },
+      { when: "api repos/owner/name/commits/main", stdout: "head1\n" },
+      { when: "api repos/owner/name/git/refs -X POST" },
+      { when: "api repos/owner/name/contents/.tasuki/config.yaml -X PUT" },
+      { when: "pr create", stdout: "https://github.com/owner/name/pull/25\n" },
+    ]);
+    const exec = (github as unknown as { exec: Exec }).exec;
+    (github as unknown as { exec: Exec }).exec = (args, options) => {
+      inputs.push(options?.input);
+      return exec(args, options);
+    };
+    await github.proposeFile({ ...proposal, sha: undefined });
+    expect(JSON.parse(inputs[3]!)).not.toHaveProperty("sha");
+  });
+
   it("コミットを載せられなかったら、作ったブランチを消して失敗を伝える", async () => {
     const { github, calls } = fakeGh([
       { when: "api repos/owner/name --jq", stdout: "main\n" },
