@@ -641,7 +641,7 @@ export function Settings({ t }: { t: Messages }) {
       return null;
     }
     if (!result) return t.ops.errors.failed;
-    const text = s.saveErrors[result.reason];
+    const text = s.localErrors[result.reason];
     return result.detail ? `${text}\n${result.detail}` : text;
   };
 
@@ -731,7 +731,7 @@ export function Settings({ t }: { t: Messages }) {
           <button
             type="button"
             className="button sm"
-            disabled={dirty || data.local.problems.length > 0}
+            disabled={dirty || data.local.problems.length > 0 || saved !== null}
             onClick={() => {
               setProposingLocal(true);
             }}

@@ -329,8 +329,25 @@ function localSha(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+/** 手元の設定ファイルの大きさの上限（差分を作るのは行の数の 2 乗の手間がかかるため） */
+const LOCAL_LIMIT = 256 * 1024;
+
+/** 手元の設定ファイルを読む。読めなければ理由を返す */
+function readLocal(
+  s: SettingsSources,
+): { text: string } | { error: string } | undefined {
+  try {
+    return s.local();
+  } catch (e) {
+    return { error: describe(e) };
+  }
+}
+
 /** 手元の設定ファイルの誤り。github.repo が動いている Tasuki と違うのも誤りにする */
 function localProblems(text: string, repo: string): SettingsProblem[] {
+  if (text.length > LOCAL_LIMIT) {
+    return [{ path: "", message: "設定ファイルが大きすぎます（256KB まで）" }];
+  }
   let config;
   try {
     config = parseConfig(text);
@@ -354,17 +371,33 @@ function compareLocal(
   s: SettingsSources,
   onDefault: string | undefined,
 ): LocalSettings | null {
-  const local = s.local();
+  const local = readLocal(s);
   if (!local) return null;
-  return {
-    sha: localSha(local.text),
-    differs: local.text !== onDefault,
-    diff:
-      local.text === onDefault
-        ? []
-        : withContext(lineDiff(onDefault ?? "", local.text)),
-    problems: localProblems(local.text, s.repo),
-  };
+  if ("error" in local) {
+    return {
+      sha: "",
+      differs: true,
+      diff: [],
+      problems: [
+        { path: "", message: `手元の設定ファイルを読めません: ${local.error}` },
+      ],
+    };
+  }
+  const problems = localProblems(local.text, s.repo);
+  const differs = local.text !== onDefault;
+  let diff: DiffLine[] = [];
+  // 大きすぎるファイルは差分を作らない
+  if (differs && local.text.length <= LOCAL_LIMIT) {
+    diff =
+      onDefault === undefined
+        ? // 既定のブランチに無ければ、すべての行を足す
+          local.text
+            .replace(/\n$/, "")
+            .split("\n")
+            .map((text) => ({ kind: "add" as const, text }))
+        : withContext(lineDiff(onDefault, local.text));
+  }
+  return { sha: localSha(local.text), differs, diff, problems };
 }
 
 export async function buildSettings(s: SettingsSources): Promise<SettingsData> {
@@ -472,7 +505,10 @@ export async function proposeLocalSettings(
   } catch (e) {
     return { ok: false, reason: "failed", detail: describe(e) };
   }
-  const local = s.local();
+  const local = readLocal(s);
+  if (local && "error" in local) {
+    return { ok: false, reason: "failed", detail: local.error };
+  }
   if (
     (file?.sha ?? null) !== request.data.sha ||
     !local ||
@@ -509,7 +545,10 @@ export async function proposeLocalSettings(
           ? "Tasuki の管理画面から、Tasuki を動かしているフォルダの設定ファイルを、既定のブランチに入れます。"
           : "Tasuki の管理画面から、Tasuki を動かしているフォルダの設定ファイルを、既定のブランチに足します。",
         "",
-        "マージしたあと、Tasuki を動かしている PC の対象リポジトリのフォルダで `git pull` してください（手元のファイルと同じ内容なので、動いている設定は変わりません）。",
+        "マージしたあと、Tasuki を動かしている PC の対象リポジトリのフォルダで、手元の `.tasuki/config.yaml` を片付けてから `git pull` してください。片付けないと、git が手元のファイルを上書きしないよう pull を止めます（中身は同じなので、片付けても動いている設定は変わりません）。",
+        "",
+        "- コミットしていないファイル（git の追跡の外）なら: `rm .tasuki/config.yaml`",
+        "- 追跡しているファイルを書き換えたなら: `git checkout -- .tasuki/config.yaml`",
       ].join("\n"),
     });
     return { ok: true, number: pr.number, url: pr.url };

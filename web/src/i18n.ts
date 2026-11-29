@@ -530,6 +530,12 @@ const ja = {
       unchanged: "変更がありません",
       failed: "PR を作れませんでした",
     },
+    localErrors: {
+      invalid: "手元の設定ファイルに誤りがあるので、PR を作りませんでした",
+      conflict: "PR を作りませんでした",
+      unchanged: "手元の設定は、既定のブランチのものと同じです",
+      failed: "PR を作れませんでした",
+    },
   },
   placeholder: "この画面は準備中です。",
 };
@@ -1051,6 +1057,12 @@ const en: Messages = {
       invalid: "Not saved: the input has errors",
       conflict: "Not saved",
       unchanged: "Nothing changed",
+      failed: "Could not create the pull request",
+    },
+    localErrors: {
+      invalid: "No pull request: the local settings file has errors",
+      conflict: "No pull request",
+      unchanged: "The local settings are the same as on the default branch",
       failed: "Could not create the pull request",
     },
   },

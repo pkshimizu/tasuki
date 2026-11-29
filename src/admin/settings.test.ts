@@ -491,6 +491,23 @@ describe("手元の設定ファイル", () => {
     const data = await buildSettings(sources);
     expect(data).toMatchObject({ error: "not_found", sha: null });
     expect(data.local?.differs).toBe(true);
+    // すべての行を足す差分（改行で終わらなくても、空の行を消す行は出ない）
+    local.text = edited.trimEnd();
+    const noNewline = await buildSettings(sources);
+    expect(noNewline.local!.diff.every((l) => l.kind === "add")).toBe(true);
+    expect(noNewline.local!.diff).toHaveLength(
+      edited.trimEnd().split("\n").length,
+    );
+    local.text = edited;
+    // 画面を開いたあとに、既定のブランチにファイルが足された
+    github.setFile(SETTINGS_FILE, FILE);
+    expect(
+      await proposeLocalSettings(sources, {
+        sha: null,
+        localSha: data.local!.sha,
+      }),
+    ).toMatchObject({ ok: false, reason: "conflict" });
+    github.files.clear();
     const result = await proposeLocalSettings(sources, {
       sha: null,
       localSha: data.local!.sha,
@@ -499,6 +516,30 @@ describe("手元の設定ファイル", () => {
     expect(github.proposals[0]).toMatchObject({
       sha: undefined,
       title: "chore: Tasuki の設定を足す",
+    });
+  });
+
+  it("手元のファイルを読めなくても、画面を開ける。PR にはしない", async () => {
+    const { sources, file } = setup();
+    sources.local = () => {
+      throw new Error("EACCES: permission denied");
+    };
+    const data = await buildSettings(sources);
+    expect(data.values).not.toBeNull();
+    expect(data.local?.problems[0]?.message).toContain("EACCES");
+    expect(
+      await proposeLocalSettings(sources, { sha: file.sha, localSha: "x" }),
+    ).toMatchObject({ ok: false, reason: "failed" });
+  });
+
+  it("大きすぎるファイルは差分を作らず、PR にしない", async () => {
+    const { sources, local } = setup();
+    local.text = `${FILE}#${"x".repeat(300 * 1024)}\n`;
+    const data = await buildSettings(sources);
+    expect(data.local).toMatchObject({
+      differs: true,
+      diff: [],
+      problems: [{ message: "設定ファイルが大きすぎます（256KB まで）" }],
     });
   });
 
@@ -545,9 +586,22 @@ describe("手元の設定ファイル", () => {
         localSha: data.local!.sha,
       }),
     ).toMatchObject({ ok: false, reason: "conflict" });
-    // 既定のブランチのファイルが変わった
+    // 既定のブランチのファイルが変わった（手元の印は正しい）
+    local.text = edited;
+    const fresh = await buildSettings(sources);
     expect(
-      await proposeLocalSettings(sources, { sha: "old", localSha: "x" }),
+      await proposeLocalSettings(sources, {
+        sha: "old",
+        localSha: fresh.local!.sha,
+      }),
+    ).toMatchObject({ ok: false, reason: "conflict" });
+    // 画面を開いたあとに手元のファイルが消えた
+    local.text = undefined;
+    expect(
+      await proposeLocalSettings(sources, {
+        sha: file.sha,
+        localSha: fresh.local!.sha,
+      }),
     ).toMatchObject({ ok: false, reason: "conflict" });
     expect(await proposeLocalSettings(sources, "x")).toMatchObject({
       ok: false,
