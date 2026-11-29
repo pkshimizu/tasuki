@@ -12,6 +12,7 @@ import {
   CONFIG_DIR,
   CONFIG_FILE,
   ConfigError,
+  boardSchema,
   configSchema,
   parseConfig,
   ROLES,
@@ -61,6 +62,13 @@ const valuesSchema = z.strictObject({
     implementation: text,
     require_ci: z.boolean(),
   }),
+  board: z.strictObject({
+    owner: text,
+    number: z.number().nullable(),
+    field: text,
+    backlog: text,
+    ready: text,
+  }),
   discord: z.strictObject({
     channels: z.strictObject({
       requirements: text,
@@ -76,6 +84,20 @@ const valuesSchema = z.strictObject({
 });
 const requestSchema = z.strictObject({ sha: text, values: valuesSchema });
 
+/** ボードの列の名前の既定値 */
+const BOARD_DEFAULTS = (() => {
+  const { field, backlog, ready } = boardSchema.parse({
+    owner: "o",
+    number: 1,
+  });
+  return { field, backlog, ready };
+})();
+
+/** ボードを使わない値か（持ち主が空で、番号が無い） */
+function boardOff(board: SettingsValues["board"]): boolean {
+  return board.owner.trim() === "" && board.number === null;
+}
+
 /** 設定から、フォームの値を作る */
 export function valuesOf(config: Config): SettingsValues {
   return {
@@ -83,6 +105,9 @@ export function valuesOf(config: Config): SettingsValues {
     limits: { agents: config.limits.agents },
     language: config.language,
     merge: { ...config.merge },
+    board: config.board
+      ? { ...config.board }
+      : { owner: "", number: null, ...BOARD_DEFAULTS },
     discord: {
       channels: { ...config.discord.channels },
       allowed_users: [...config.discord.allowed_users],
@@ -169,13 +194,26 @@ export function applySettings(
   );
   const doc = parseDocument(current);
   const changed: string[] = [];
+  // 持ち主と番号を空にしたら、ボードの項目ごと消す（列の名前も書かない）
+  const dropBoard = boardOff(values.board);
   try {
     for (const [path, raw] of leaves(values)) {
       const value = tidy(raw);
       const key = path.join(".");
       if (JSON.stringify(before.get(key)) === JSON.stringify(value)) continue;
+      // ボードを使わないときの列の名前は、書く先が無いので変更にしない
+      if (
+        dropBoard &&
+        path[0] === "board" &&
+        path[1] !== "owner" &&
+        path[1] !== "number"
+      ) {
+        continue;
+      }
       changed.push(key);
-      if (path[0] === "agents") {
+      if (path[0] === "board" && dropBoard) {
+        doc.deleteIn(["board"]);
+      } else if (path[0] === "agents") {
         // 空欄は、既定のモデル（項目を書かない）
         const model = [...path, "model"];
         if (value !== "") {

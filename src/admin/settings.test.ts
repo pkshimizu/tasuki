@@ -169,6 +169,57 @@ describe("applySettings", () => {
     expect(parseConfig(applied.text).agents).toEqual({});
   });
 
+  it("ボードの持ち主と番号を書くと、ボードを使う。空にすると項目ごと消す", () => {
+    const { values } = setup();
+    expect(values(() => undefined).board).toEqual({
+      owner: "",
+      number: null,
+      field: "Status",
+      backlog: "Backlog",
+      ready: "Ready",
+    });
+    const on = applySettings(
+      FILE,
+      values((v) => {
+        v.board.owner = "octocat";
+        v.board.number = 17;
+      }),
+    );
+    expect(on.problems).toEqual([]);
+    expect(on.changed).toEqual(["board.owner", "board.number"]);
+    expect(parseConfig(on.text).board).toMatchObject({
+      owner: "octocat",
+      number: 17,
+      ready: "Ready",
+    });
+
+    const config = parseConfig(on.text);
+    const off = applySettings(on.text, {
+      ...valuesOf(config),
+      board: {
+        owner: "",
+        number: null,
+        field: "Status",
+        backlog: "Icebox",
+        ready: "Ready",
+      },
+    });
+    expect(off.changed).toEqual(["board.owner", "board.number"]);
+    expect(off.text).not.toContain("board");
+    expect(parseConfig(off.text).board).toBeUndefined();
+  });
+
+  it("ボードの番号が無いと誤り", () => {
+    const { values } = setup();
+    const applied = applySettings(
+      FILE,
+      values((v) => {
+        v.board.owner = "octocat";
+      }),
+    );
+    expect(applied.problems.map((p) => p.path)).toEqual(["board.number"]);
+  });
+
   it("誤りを、項目ごとに返す（設定の読み込みと同じ決まり）", () => {
     const { values } = setup();
     const applied = applySettings(

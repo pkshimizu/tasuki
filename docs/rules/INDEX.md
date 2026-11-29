@@ -1,0 +1,1 @@
+- `dispatcher-actions.md` — 司令塔の指示・出来事の種類を足したときに、そろえる箇所 | 適用: `src/dispatcher/**`・`src/domain/types.ts` を触るとき

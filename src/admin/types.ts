@@ -85,10 +85,11 @@ export interface Directive {
     | "notify"
     | "merge_pr"
     | "complete_requirement"
+    | "ready_issue"
     | "wait";
   role: WorkerRole | null;
   target: Target | null;
-  /** merge_pr の PR 番号 */
+  /** merge_pr の PR 番号、ready_issue の Issue 番号 */
   number: number | null;
   /** どの要件のための指示か（run_agent・complete_requirement）。無ければ null */
   requirement: string | null;
@@ -361,6 +362,14 @@ export interface SettingsValues {
     design: string;
     implementation: string;
     require_ci: boolean;
+  };
+  /** GitHub Projects のボード。持ち主が空で番号が null なら、ボードを使わない */
+  board: {
+    owner: string;
+    number: number | null;
+    field: string;
+    backlog: string;
+    ready: string;
   };
   discord: {
     channels: { requirements: string; questions: string; notices: string };

@@ -39,6 +39,7 @@ const empty: Situation = {
   recentRuns: [],
   recentDecisions: [],
   limitUntil: null,
+  board: null,
 };
 
 describe("describeEvent", () => {
@@ -324,5 +325,28 @@ describe("dispatcherPrompt", () => {
     expect(p).toContain("金曜はマージしない");
     expect(p).not.toContain("テストを先に書く");
     expect(p).toContain("日本語");
+  });
+
+  it("ボードを使う設定のときだけ、ボードの決まりを入れる", () => {
+    const without = dispatcherPrompt(loaded, emptyKnowledge());
+    expect(without).toContain(
+      "## ボード\n\nボードは使っていません。ready_issue は出しません。\n\n## 結果",
+    );
+    expect(without).not.toContain("列「Ready」");
+    const p = dispatcherPrompt(
+      {
+        dir: "/repo",
+        config: testConfig(
+          "board:\n  owner: octocat\n  number: 1\n  backlog: Icebox\n  ready: Todo\n",
+        ),
+      },
+      emptyKnowledge(),
+    );
+    expect(p).toContain("## ボード\n\nこのリポジトリは");
+    expect(p).toContain("列「Todo」に着手できる Issue があれば");
+    expect(p).toContain("ready_issue で「Todo」に上げます");
+    expect(p).toContain(
+      "列「Icebox」の Issue には、「Todo」に上げずに着手しません",
+    );
   });
 });

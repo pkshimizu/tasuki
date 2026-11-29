@@ -32,6 +32,7 @@ import {
 
 const STAGES = ["spec", "design", "implementation"] as const;
 const CHANNELS = ["requirements", "questions", "notices"] as const;
+const BOARD_COLUMNS = ["field", "backlog", "ready"] as const;
 const PATHS = ["specs", "design", "design_system"] as const;
 /** 入力が止まってから点検するまでの時間 */
 const CHECK_DELAY_MS = 400;
@@ -391,6 +392,37 @@ function Sections({
             <p className="warn-text">{s.ciOffWarning}</p>
           )}
         </Field>
+      </SectionCard>
+
+      <SectionCard form={form} id="board" changed={of("board")}>
+        <p className="set-note">{s.boardHelp}</p>
+        <Field
+          form={form}
+          path="board.owner"
+          label={s.fields.board_owner}
+          help={s.help.board_owner}
+        >
+          <TextInput form={form} path="board.owner" mono />
+        </Field>
+        <Field
+          form={form}
+          path="board.number"
+          label={s.fields.board_number}
+          help={s.help.board_number}
+        >
+          <NumberInput form={form} path="board.number" unit="" />
+        </Field>
+        {BOARD_COLUMNS.map((c) => (
+          <Field
+            key={c}
+            form={form}
+            path={`board.${c}`}
+            label={s.fields[`board_${c}`]}
+            help={s.defaultIs(data.defaults.board[c])}
+          >
+            <TextInput form={form} path={`board.${c}`} />
+          </Field>
+        ))}
       </SectionCard>
 
       <SectionCard form={form} id="discord" changed={of("discord")}>

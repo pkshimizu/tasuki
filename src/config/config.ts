@@ -53,6 +53,27 @@ const pathList = z
   .union([repoPath, z.array(repoPath).min(1)])
   .transform((p) => (typeof p === "string" ? [p] : p));
 const agentSchema = z.strictObject({ model: z.string().min(1).optional() });
+const columnName = z.string().trim().min(1, "列の名前を書きます");
+
+/** GitHub Projects のボード。書かなければボードは使わない */
+export const boardSchema = z
+  .strictObject({
+    /** ボードの持ち主（ユーザーか組織） */
+    owner: z
+      .string()
+      .regex(/^[\w-]+$/, "ユーザー名か組織名を書きます（例: octocat）"),
+    /** ボードの番号（URL の projects/<番号>） */
+    number: intBetween(1, 1_000_000),
+    /** 列を表す項目の名前 */
+    field: columnName.default("Status"),
+    backlog: columnName.default("Backlog"),
+    ready: columnName.default("Ready"),
+  })
+  .refine((b) => b.backlog !== b.ready, {
+    message: "backlog と ready には別々の列を書きます",
+    path: ["ready"],
+  });
+export type BoardConfig = z.infer<typeof boardSchema>;
 
 export const configSchema = z.strictObject({
   github: z.strictObject({
@@ -75,6 +96,8 @@ export const configSchema = z.strictObject({
       require_ci: z.boolean().default(true),
     })
     .prefault({}),
+  /** GitHub Projects のボード（Backlog の Issue を、司令塔が Ready に上げる） */
+  board: boardSchema.optional(),
   poll_interval: intBetween(10, 3600).default(60),
   limits: z.strictObject({ agents: intBetween(1, 10).default(2) }).prefault({}),
   language: z.string().min(1).default("日本語"),

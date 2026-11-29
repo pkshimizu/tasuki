@@ -88,6 +88,31 @@ describe("parseConfig", () => {
     ).toHaveLength(1);
   });
 
+  it("ボードは書かなければ使わず、書けば列の名前に既定値を足す", () => {
+    expect(parseConfig(MINIMAL_CONFIG).board).toBeUndefined();
+    expect(
+      parseConfig(`${MINIMAL_CONFIG}board:\n  owner: octocat\n  number: 17\n`)
+        .board,
+    ).toEqual({
+      owner: "octocat",
+      number: 17,
+      field: "Status",
+      backlog: "Backlog",
+      ready: "Ready",
+    });
+  });
+
+  it("ボードの誤りを項目名つきで返す", () => {
+    expect(problems(`${MINIMAL_CONFIG}board:\n  owner: octocat\n`)).toEqual([
+      "board.number: 1〜1000000 の整数を書きます",
+    ]);
+    expect(
+      problems(
+        `${MINIMAL_CONFIG}board:\n  owner: octocat\n  number: 1\n  ready: Backlog\n`,
+      ),
+    ).toEqual(["board.ready: backlog と ready には別々の列を書きます"]);
+  });
+
   it("作業フォルダの準備コマンドを読む", () => {
     expect(parseConfig(MINIMAL_CONFIG).workspace).toEqual({
       setup: [],

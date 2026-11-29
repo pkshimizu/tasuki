@@ -2,7 +2,12 @@
  * GitHub とのやり取り。gh コマンドで PR・Issue・CI・コメントを読み、マージを行う。
  * マージは CI が合格しているときだけ行う（プログラムで必ず守る）。
  */
-import { type Config, isUnder, type Stage } from "../config/config.js";
+import {
+  type BoardConfig,
+  type Config,
+  isUnder,
+  type Stage,
+} from "../config/config.js";
 import { commandExec, type Exec, run, CommandError } from "./exec.js";
 
 export type CiStatus = "pass" | "fail" | "pending" | "none";
@@ -48,6 +53,14 @@ export interface PrComment {
 
 export type MergeResult = { merged: true } | { merged: false; reason: string };
 
+/** ボードでの、Issue ごとの列。ボードに無い Issue は入らない。列が空なら null */
+export type BoardStatuses = Map<number, string | null>;
+
+/** ボードを読んだ結果。読めなかったときは理由 */
+export type BoardRead = BoardStatuses | { error: string };
+
+export type MoveResult = { moved: true } | { moved: false; reason: string };
+
 /** 既定のブランチにあるファイル */
 export interface RepoFile {
   text: string;
@@ -89,6 +102,83 @@ export interface GitHub {
    * （人が管理画面で設定を変えたときに使う。エージェントは使わない）。
    */
   proposeFile(proposal: FileProposal): Promise<{ number: number; url: string }>;
+  /** ボードから、このリポジトリの Issue ごとの列を読む */
+  boardStatuses(board: BoardConfig): Promise<BoardStatuses>;
+  /** Issue の列を from から to に変える。いまの列が from でなければ変えずに理由を返す */
+  moveBoardIssue(
+    board: BoardConfig,
+    issue: number,
+    from: string,
+    to: string,
+  ): Promise<MoveResult>;
+}
+
+const BOARD_QUERY = `query($owner: String!, $number: Int!, $field: String!, $after: String) {
+  repositoryOwner(login: $owner) {
+    ... on ProjectV2Owner {
+      projectV2(number: $number) {
+        id
+        field(name: $field) { ... on ProjectV2SingleSelectField { id options { id name } } }
+        items(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id
+            isArchived
+            content { ... on Issue { number repository { nameWithOwner } } }
+            fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+          }
+        }
+      }
+    }
+  }
+}`;
+
+const MOVE_MUTATION = `mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+  updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $option}}) {
+    projectV2Item { id }
+  }
+}`;
+
+/** ボードを読み進める上限（100 件ずつ） */
+const BOARD_PAGES = 50;
+
+interface RawBoardPage {
+  data?: {
+    repositoryOwner: {
+      projectV2?: {
+        id: string;
+        field: {
+          id?: string;
+          options?: { id: string; name: string }[];
+        } | null;
+        items: {
+          pageInfo: { hasNextPage: boolean; endCursor: string | null };
+          nodes: ({
+            id: string;
+            isArchived?: boolean;
+            content: {
+              number?: number;
+              repository?: { nameWithOwner: string };
+            } | null;
+            fieldValueByName: { name?: string } | null;
+          } | null)[];
+        };
+      } | null;
+    } | null;
+  };
+}
+
+interface BoardItem {
+  itemId: string;
+  issue: number;
+  status: string | null;
+}
+
+interface BoardSnapshot {
+  projectId: string;
+  fieldId: string;
+  options: { id: string; name: string }[];
+  items: BoardItem[];
 }
 
 const PR_FIELDS =
@@ -445,6 +535,125 @@ export class GhGitHub implements GitHub {
       throw new Error(`PR の番号が読めません: ${out.trim()}`);
     }
     return { number, url };
+  }
+
+  /** ボードを読む。このリポジトリの Issue だけを返す */
+  private async board(board: BoardConfig): Promise<BoardSnapshot> {
+    const where = `ボード ${board.owner} の #${String(board.number)}`;
+    const items: BoardItem[] = [];
+    let after: string | null = null;
+    let head: Omit<BoardSnapshot, "items"> | undefined;
+    for (let page = 0; page < BOARD_PAGES; page++) {
+      const args = [
+        "api",
+        "graphql",
+        "-f",
+        `query=${BOARD_QUERY}`,
+        "-f",
+        `owner=${board.owner}`,
+        "-F",
+        `number=${String(board.number)}`,
+        "-f",
+        `field=${board.field}`,
+      ];
+      if (after !== null) args.push("-f", `after=${after}`);
+      const raw = JSON.parse(await this.gh(args)) as RawBoardPage;
+      const project = raw.data?.repositoryOwner?.projectV2;
+      if (!project) {
+        throw new Error(
+          `${where} が読めません（番号と持ち主、トークンの project の権限を確かめてください）`,
+        );
+      }
+      if (!project.field?.id || !project.field.options) {
+        throw new Error(
+          `${where} に、単一選択の項目「${board.field}」がありません`,
+        );
+      }
+      head ??= {
+        projectId: project.id,
+        fieldId: project.field.id,
+        options: project.field.options,
+      };
+      for (const node of project.items.nodes) {
+        const number = node?.content?.number;
+        if (
+          !node ||
+          node.isArchived === true ||
+          number === undefined ||
+          node.content?.repository?.nameWithOwner.toLowerCase() !==
+            this.repo.toLowerCase()
+        ) {
+          continue;
+        }
+        items.push({
+          itemId: node.id,
+          issue: number,
+          status: node.fieldValueByName?.name ?? null,
+        });
+      }
+      const { hasNextPage, endCursor } = project.items.pageInfo;
+      if (!hasNextPage || endCursor === null) return { ...head, items };
+      after = endCursor;
+    }
+    throw new Error(
+      `${where} の項目が多すぎます（${String(BOARD_PAGES * 100)} 件まで）`,
+    );
+  }
+
+  async boardStatuses(board: BoardConfig): Promise<BoardStatuses> {
+    const { items, options } = await this.board(board);
+    // 列の名前が合わないと、Ready に上げられないまま判断を重ねるので、読めなかったものとして扱う
+    const missing = [board.backlog, board.ready].filter(
+      (name) => !options.some((o) => o.name === name),
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        `ボードの「${board.field}」に、列「${missing.join("」「")}」がありません（ある列: ${options.map((o) => o.name).join("、")}）`,
+      );
+    }
+    return new Map(items.map((i) => [i.issue, i.status]));
+  }
+
+  async moveBoardIssue(
+    board: BoardConfig,
+    issue: number,
+    from: string,
+    to: string,
+  ): Promise<MoveResult> {
+    // 変える直前に、今の様子を読み直して確かめる
+    const snapshot = await this.board(board);
+    const item = snapshot.items.find((i) => i.issue === issue);
+    if (!item) {
+      return {
+        moved: false,
+        reason: `Issue #${String(issue)} はボードにありません`,
+      };
+    }
+    if (item.status !== from) {
+      return {
+        moved: false,
+        reason: `Issue #${String(issue)} の列は「${item.status ?? "なし"}」です（「${from}」の Issue だけを変えます）`,
+      };
+    }
+    const option = snapshot.options.find((o) => o.name === to);
+    if (!option) {
+      return { moved: false, reason: `ボードに「${to}」の列がありません` };
+    }
+    await this.gh([
+      "api",
+      "graphql",
+      "-f",
+      `query=${MOVE_MUTATION}`,
+      "-f",
+      `project=${snapshot.projectId}`,
+      "-f",
+      `item=${item.itemId}`,
+      "-f",
+      `field=${snapshot.fieldId}`,
+      "-f",
+      `option=${option.id}`,
+    ]);
+    return { moved: true };
   }
 
   async mergePullRequest(

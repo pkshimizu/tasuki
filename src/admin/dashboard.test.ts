@@ -394,6 +394,22 @@ describe("buildDashboard", () => {
 });
 
 describe("toDirective", () => {
+  it("Ready に上げる指示を読む", () => {
+    expect(
+      toDirective({ type: "ready_issue", number: 3, result: "Ready に上げた" }),
+    ).toMatchObject({ type: "ready_issue", number: 3, outcome: "done" });
+    expect(
+      toDirective({
+        type: "ready_issue",
+        number: 3,
+        result: "見送り: Issue #3 はボードにありません",
+      }),
+    ).toMatchObject({
+      outcome: "skipped",
+      detail: "Issue #3 はボードにありません",
+    });
+  });
+
   it("記録に残した指示と結果を読む", () => {
     expect(
       toDirective({

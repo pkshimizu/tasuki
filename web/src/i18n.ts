@@ -100,6 +100,7 @@ const ja = {
     notify: "お知らせ",
     merge: (target: string) => `マージ（${target}）`,
     complete: "要件を完了",
+    ready: (target: string) => `Ready に上げる（${target}）`,
     wait: "待つ",
   },
   outcome: {
@@ -108,6 +109,7 @@ const ja = {
     notify: "書いた",
     merge_pr: "マージした",
     complete_requirement: "完了にした",
+    ready_issue: "上げた",
     wait: "待った",
     skipped: "見送り",
     failed: "失敗",
@@ -161,6 +163,7 @@ const ja = {
     agent_finished: "エージェントの終了",
     merge_refused: "マージの見送り",
     limit_recovered: "利用上限からの回復",
+    idle: "待っている出来事が無いときの確認",
   },
   directiveTypes: {
     run_agent: "エージェントの起動",
@@ -168,6 +171,7 @@ const ja = {
     notify: "お知らせ",
     merge_pr: "マージ",
     complete_requirement: "要件の完了",
+    ready_issue: "Ready に上げる",
     wait: "待つ",
   },
   day: {
@@ -423,6 +427,7 @@ const ja = {
     sections: {
       basic: "基本",
       merge: "マージ",
+      board: "ボード",
       discord: "Discord",
       docs: "文書の置き場",
       workspace: "作業フォルダ",
@@ -439,6 +444,11 @@ const ja = {
       allowed_users: "受け付ける人のユーザー ID",
       setup: "準備コマンド",
       setup_on_change: "変わったら準備をやり直すファイル",
+      board_owner: "ボードの持ち主",
+      board_number: "ボードの番号",
+      board_field: "列の項目",
+      board_backlog: "Backlog の列",
+      board_ready: "Ready の列",
     },
     help: {
       poll_interval: (d: number) => `10〜3600 秒。既定は ${String(d)} 秒`,
@@ -449,6 +459,9 @@ const ja = {
       setup: "作業フォルダを作ったときに、上から順に実行します",
       setup_on_change:
         "このファイルが変わると、次に使うときに準備コマンドをもう一度実行します",
+      board_owner:
+        "ボードを持つユーザー名か組織名。空にするとボードを使いません",
+      board_number: "ボードの URL の projects/ のあとの数",
       channels: {
         requirements: "人が要件を投稿するチャンネル",
         questions: "エージェントからの質問がスレッドとして立つチャンネル",
@@ -468,6 +481,8 @@ const ja = {
       questions: "質問のチャンネル ID",
       notices: "お知らせのチャンネル ID",
     },
+    boardHelp:
+      "GitHub Projects のボードを使うと、Ready に着手できる Issue が無いとき、司令塔が Backlog の Issue を Ready に上げます。上げられなければ質問チャンネルで聞きます。トークンに project の権限が要ります",
     addUser: "ユーザー ID を足す",
     token: "ボットのトークン",
     tokenHelp: "トークンは設定ファイルに書かず、環境変数で渡します",
@@ -592,6 +607,7 @@ const en: Messages = {
     notify: "Notify",
     merge: (target) => `Merge (${target})`,
     complete: "Complete requirement",
+    ready: (target) => `Move to Ready (${target})`,
     wait: "Wait",
   },
   outcome: {
@@ -600,6 +616,7 @@ const en: Messages = {
     notify: "Posted",
     merge_pr: "Merged",
     complete_requirement: "Completed",
+    ready_issue: "Moved",
     wait: "Waiting",
     skipped: "Skipped",
     failed: "Failed",
@@ -653,6 +670,7 @@ const en: Messages = {
     agent_finished: "Agent finished",
     merge_refused: "Merge skipped",
     limit_recovered: "Usage limit recovered",
+    idle: "Check while nothing is pending",
   },
   directiveTypes: {
     run_agent: "Launch an agent",
@@ -660,6 +678,7 @@ const en: Messages = {
     notify: "Notify",
     merge_pr: "Merge",
     complete_requirement: "Complete requirement",
+    ready_issue: "Move to Ready",
     wait: "Wait",
   },
   day: {
@@ -912,6 +931,7 @@ const en: Messages = {
     sections: {
       basic: "Basics",
       merge: "Merge",
+      board: "Board",
       discord: "Discord",
       docs: "Document locations",
       workspace: "Work folders",
@@ -928,6 +948,11 @@ const en: Messages = {
       allowed_users: "Accepted user IDs",
       setup: "Setup commands",
       setup_on_change: "Files that trigger setup again",
+      board_owner: "Board owner",
+      board_number: "Board number",
+      board_field: "Column field",
+      board_backlog: "Backlog column",
+      board_ready: "Ready column",
     },
     help: {
       poll_interval: (d) => `10–3600 seconds. Default: ${String(d)}`,
@@ -940,6 +965,9 @@ const en: Messages = {
       setup: "Run in order when a work folder is created",
       setup_on_change:
         "When one of these files changes, the setup commands run again on next use",
+      board_owner:
+        "The user or organization that owns the board. Leave empty to not use a board",
+      board_number: "The number after projects/ in the board URL",
       channels: {
         requirements: "Where people post requirements",
         questions: "Where questions from agents appear as threads",
@@ -958,6 +986,8 @@ const en: Messages = {
       questions: "Questions channel ID",
       notices: "Notices channel ID",
     },
+    boardHelp:
+      "With a GitHub Projects board, when no Ready issue can be started, the dispatcher moves Backlog issues to Ready. If none can be moved, it asks in the questions channel. The token needs the project scope",
     addUser: "Add a user ID",
     token: "Bot token",
     tokenHelp:

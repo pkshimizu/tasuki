@@ -72,6 +72,12 @@ export async function check(
   try {
     const { config } = loadConfig(dir);
     output.out(`設定を読みました: ${config.github.repo}`);
+    if (config.board) {
+      const { owner, number, field, backlog, ready } = config.board;
+      output.out(
+        `ボード: ${owner} の #${String(number)}（項目「${field}」の「${backlog}」の Issue を、司令塔が「${ready}」に上げます。トークンに project の権限が要ります）`,
+      );
+    }
     const knowledge = await loadKnowledge(new FsSource(dir), config.knowledge);
     output.out(
       "プロダクトの情報（このフォルダにある文書。動かすときは既定のブランチから読みます）:",

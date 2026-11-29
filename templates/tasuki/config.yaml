@@ -58,6 +58,16 @@ paths:
 #   setup_on_change: # このファイルが変わったら、もう一度実行する
 #     - package-lock.json
 
+# GitHub Projects のボード（書かなければ使わない）。Ready に着手できる Issue が無いとき、
+# 司令塔が Backlog の Issue を Ready に上げる。上げられなければ質問チャンネルで聞く。
+# gh のトークンに project の権限が要る（gh auth refresh -s project）
+# board:
+#   owner: octocat # ボードを持つユーザー名か組織名
+#   number: 1 # ボードの URL の projects/<番号>
+#   field: Status # 列を表す項目
+#   backlog: Backlog
+#   ready: Ready
+
 # 管理画面（tasuki start と一緒に配信する。この PC からだけ開ける）
 # admin:
 #   enabled: true

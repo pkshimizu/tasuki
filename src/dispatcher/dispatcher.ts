@@ -11,7 +11,7 @@ import {
   type Stage,
 } from "../config/config.js";
 import { describeReviewState, type ReviewState } from "../domain/review.js";
-import type { Issue, PullRequest } from "../integrations/github.js";
+import type { BoardRead, Issue, PullRequest } from "../integrations/github.js";
 import { languageRule } from "../agents/roles.js";
 import { type Knowledge, knowledgePrompt } from "../knowledge/knowledge.js";
 import {
@@ -64,6 +64,13 @@ export const actionSchema = z.union([
     message: z.string().describe("お知らせチャンネルに書く完了の知らせ"),
   }),
   z.strictObject({
+    type: z.literal("ready_issue"),
+    number: z
+      .number()
+      .int()
+      .describe("ボードで Backlog から Ready に上げる Issue の番号"),
+  }),
+  z.strictObject({
     type: z.literal("wait"),
     reason: z.string().describe("今は何もしない理由"),
   }),
@@ -112,6 +119,15 @@ export interface Situation {
   }[];
   /** 利用上限で起動を止めているときの回復時刻 */
   limitUntil: string | null;
+  /** ボードの列の名前と、Issue ごとの列。ボードを使わない設定なら null */
+  board: {
+    backlog: string;
+    ready: string;
+    /** Issue ごとの列。読めなかったときは理由 */
+    statuses: BoardRead;
+    /** Tasuki が Ready に上げた Issue と、その時刻 */
+    readied: Record<string, string>;
+  } | null;
 }
 
 const BODY_LIMIT = 1500;
@@ -190,7 +206,25 @@ export function describeEvent(p: EventPayload): string {
       return `PR #${String(p.number)} のマージを Tasuki が見送った: ${p.reason}`;
     case "limit_recovered":
       return "利用上限から回復した。エージェントを起動できる";
+    case "idle":
+      return "エージェントが動いておらず、ほかに待っている出来事も無い（起動して初めての確認か、前回の判断のあとに開いている Issue かボードの列が変わった）。進められる作業がないか確かめる";
   }
+}
+
+function boardNotes(
+  board: NonNullable<Situation["board"]>,
+  issue: number,
+): string[] {
+  const { statuses } = board;
+  if (!(statuses instanceof Map)) return [];
+  const column = statuses.has(issue)
+    ? (statuses.get(issue) ?? "列なし")
+    : "ボードに無い";
+  const readied = board.readied[String(issue)];
+  return [
+    `ボード: ${column}`,
+    ...(readied ? [`${readied} に Tasuki が ${board.ready} に上げた`] : []),
+  ];
 }
 
 function section(title: string, lines: string[]): string {
@@ -224,12 +258,15 @@ export function buildDispatchPrompt(
     ),
     section(
       "開いている Issue",
-      s.issues.map(
-        (i) =>
-          `### #${String(i.number)} ${i.title}${
-            i.labels.length > 0 ? `（${i.labels.join("、")}）` : ""
-          }\n${clip(i.body)}`,
-      ),
+      s.issues.map((i) => {
+        const notes = [
+          ...(s.board ? boardNotes(s.board, i.number) : []),
+          ...i.labels,
+        ];
+        return `### #${String(i.number)} ${i.title}${
+          notes.length > 0 ? `（${notes.join("、")}）` : ""
+        }\n${clip(i.body)}`;
+      }),
     ),
     section(
       "開いている PR",
@@ -276,6 +313,13 @@ export function buildDispatchPrompt(
       `- 同時に動かせる作業エージェント: ${String(config.limits.agents)}（今 ${String(s.running.length)} 動いている）`,
       `- マージ: 仕様 ${config.merge.spec}、デザイン ${config.merge.design}、実装 ${config.merge.implementation}`,
       `- 置き場: 仕様 ${config.paths.specs}/、デザイン ${config.paths.design}/、デザインシステム ${config.paths.design_system}/`,
+      ...(s.board
+        ? [
+            s.board.statuses instanceof Map
+              ? `- ボード: 列「${s.board.backlog}」の Issue を ready_issue で「${s.board.ready}」に上げられる`
+              : `- ボード: 読めなかった（${s.board.statuses.error}）。列が分からないので、新しく Issue に着手したり ready_issue を出したりしない`,
+          ]
+        : []),
       ...(s.limitUntil
         ? [
             `- 利用上限のため、${s.limitUntil} まで新しいエージェントは起動されない`,
@@ -353,6 +397,8 @@ export function dispatcherPrompt(
 - CI が実行中なら待ちます。結果は出来事として届きます。
 - PR の作成とマージは、監視スレッドがお知らせチャンネルに自動で書きます。同じ内容を notify で重ねません。
 
+${boardRules(config)}
+
 ## 結果
 
 reasoning に状況の見立てと理由を書き、actions に指示を実行する順に並べます。何もしないときは wait を 1 つだけ返します。`,
@@ -361,6 +407,28 @@ reasoning に状況の見立てと理由を書き、actions に指示を実行�
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+/** ボードを使う設定のときの、着手する Issue の選び方 */
+function boardRules(config: Config): string {
+  if (!config.board) {
+    return "## ボード\n\nボードは使っていません。ready_issue は出しません。";
+  }
+  const { backlog, ready } = config.board;
+  return `## ボード
+
+このリポジトリは GitHub Projects のボードで Issue を管理しています。「開いている Issue」に、Issue ごとのボードの列が出ます。
+
+1. 列「${ready}」に着手できる Issue があれば、それに着手します（デザインが要れば UIデザイナーに、実装はプログラマーに指示する）。
+2. 着手できる「${ready}」の Issue が無く、ほかに進める作業も無ければ、列「${backlog}」の Issue が「${ready}」にできるかを確かめます。先に済ませる Issue が閉じていて、作業を始められるだけの内容が書かれていれば、ready_issue で「${ready}」に上げます。上げた Issue への着手は、次の判断で行います（上げられたことを確かめてから）。
+3. 「${ready}」に上げられる Issue も無く、動いている作業エージェントも無ければ、ask_human で人に対応を聞きます（どの Issue が、何が足りずに上げられないか、選択肢とおすすめを添える）。対象（target）には Issue を入れ、Issue が複数なら null にします。返信待ちの同じ趣旨の質問が「質問スレッド」にあれば、Issue の様子が変わっても重ねて聞かずに wait を返します。
+
+- 列「${backlog}」の Issue には、「${ready}」に上げずに着手しません。
+- Tasuki が「${ready}」に上げたあと、人が「${backlog}」に戻した Issue は、Issue の内容が変わるか人に頼まれるまで、上げ直しません。
+- 列を変えられるのは「${backlog}」から「${ready}」だけです。それ以外の列は人とボードの自動化が動かします。
+- ボードに無い Issue や列が空の Issue は、Issue の内容と要件から着手するかを決めます。
+- ボードが読めなかったと「設定」に出ているあいだは、新しく Issue に着手したり ready_issue を出したりせず、動いている作業の続き（PR のレビュー・修正・マージなど）だけを進めます。
+- 作業エージェントが動いているあいだは、上げられる Issue が無くても人には聞かず、wait を返します（終われば出来事として届きます）。`;
 }
 
 export interface DispatchInput {
@@ -406,6 +474,8 @@ export function describeAction(a: Action): string {
       return `PR #${String(a.number)} をマージ`;
     case "complete_requirement":
       return `要件 ${a.requirementId} を完了`;
+    case "ready_issue":
+      return `Issue #${String(a.number)} を Ready に上げる`;
     case "wait":
       return `待つ（${a.reason}）`;
   }
