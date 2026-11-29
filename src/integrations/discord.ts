@@ -31,8 +31,8 @@ export interface Chat {
   ): Promise<{ messages: ChatMessage[]; cursor: string | undefined }>;
   /** スレッドに書く */
   postToThread(threadId: string, text: string): Promise<void>;
-  /** 質問のスレッドをアーカイブする（Tasuki が作ったスレッドなので、スレッドの管理の権限は要らない） */
-  archiveThread(threadId: string): Promise<void>;
+  /** 質問のスレッドをアーカイブする。archived を false にすると開き直す */
+  archiveThread(threadId: string, archived?: boolean): Promise<void>;
   /** お知らせチャンネルに書く */
   notify(text: string): Promise<void>;
   /** スレッドをブラウザで開く URL。サーバーがまだ分からなければ undefined */
@@ -289,8 +289,21 @@ export class DiscordChat implements Chat {
     await this.post(threadId, text);
   }
 
-  async archiveThread(threadId: string): Promise<void> {
-    await this.request("PATCH", `/channels/${threadId}`, { archived: true });
+  /** Tasuki が作ったスレッドなので、スレッドの管理の権限は要らない */
+  async archiveThread(threadId: string, archived = true): Promise<void> {
+    try {
+      await this.request("PATCH", `/channels/${threadId}`, { archived });
+    } catch (e) {
+      // Discord がもう自動でアーカイブしていた（50083）。アーカイブしたいのなら、それで済んでいる
+      if (
+        archived &&
+        e instanceof DiscordError &&
+        /"code":\s*50083/.test(e.message)
+      ) {
+        return;
+      }
+      throw e;
+    }
   }
 
   async notify(text: string): Promise<void> {

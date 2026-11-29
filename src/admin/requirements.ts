@@ -151,6 +151,7 @@ function related(
       title: q.title,
       origin: q.origin,
       done: q.answered || q.resolvedAt !== null,
+      resolved: q.resolvedAt !== null,
       at: q.createdAt,
       url: s.threadUrl(q.threadId) ?? null,
     });

@@ -168,6 +168,15 @@ describe("buildApp", () => {
       origin: null,
     });
     store.setQuestionRead("t2", "9", true);
+    // 返信が無いまま解決済みにした質問は数えない
+    store.addQuestion({
+      threadId: "t3",
+      title: "q",
+      body: "b",
+      target: null,
+      origin: null,
+    });
+    store.resolveQuestion("t3");
     expect(buildApp(sources).needsAction).toEqual({
       questions: 1,
       pullRequests: 1,

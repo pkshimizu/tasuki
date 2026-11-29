@@ -299,7 +299,7 @@ export interface RequirementRow {
   };
 }
 
-/** 要件に結びつくもの。done は、終わったもの（返信のあった質問・閉じた Issue・PR） */
+/** 要件に結びつくもの。done は、終わったもの（返信のあった質問・解決済みの質問・閉じた Issue・PR） */
 export type RelatedItem =
   | {
       kind: "question";
@@ -307,6 +307,8 @@ export type RelatedItem =
       title: string;
       origin: Role | null;
       done: boolean;
+      /** 司令塔が解決済みにしたか（返信が無いまま閉じたものも done になる） */
+      resolved: boolean;
       at: string;
       url: string | null;
     }

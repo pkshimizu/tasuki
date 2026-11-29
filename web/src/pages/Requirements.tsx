@@ -58,7 +58,11 @@ function RelatedRow({
           <strong>{item.title}</strong>
           {item.origin && <RoleChip t={t} role={item.origin} />}
           <span className={item.done ? "badge neutral" : "badge accent"}>
-            {item.done ? t.questions.answered : t.questions.waiting}
+            {item.resolved
+              ? t.questions.resolved
+              : item.done
+                ? t.questions.answered
+                : t.questions.waiting}
           </span>
           <span className="rel-at">{at}</span>
         </a>

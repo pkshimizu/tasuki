@@ -685,7 +685,7 @@ const en: Messages = {
     merge_pr: "Merge",
     complete_requirement: "Complete requirement",
     ready_issue: "Move to Ready",
-    close_question: "Close a question",
+    close_question: "Close question",
     wait: "Wait",
   },
   day: {

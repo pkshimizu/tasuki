@@ -217,6 +217,21 @@ describe("archiveThread", () => {
       { method: "PATCH", path: "/channels/t1", body: { archived: true } },
     ]);
   });
+
+  it("Discord がもうアーカイブしていたら、済んだものとする", async () => {
+    const { chat } = fake([
+      {
+        status: 400,
+        json: { message: "Thread is archived", code: 50083 },
+      },
+    ]);
+    await expect(chat.archiveThread("t1")).resolves.toBeUndefined();
+  });
+
+  it("ほかの失敗はそのまま返す", async () => {
+    const { chat } = fake([{ status: 403, json: { code: 50001 } }]);
+    await expect(chat.archiveThread("t1")).rejects.toThrow("403");
+  });
 });
 
 describe("notify", () => {

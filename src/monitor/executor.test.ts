@@ -459,17 +459,62 @@ describe("質問を閉じる", () => {
     expect(store.questions()[0]!.resolvedAt).toBeNull();
   });
 
-  it("アーカイブできなくても解決済みにし、理由を返す", async () => {
-    const { executor, chat, store } = setup();
+  it("アーカイブできなくても解決済みにし、閉じ直しても締めの一言を重ねない", async () => {
+    const { executor, chat, store, logs } = setup();
     await executor.execute([ask]);
     const threadId = store.questions()[0]!.threadId;
     chat.archiveFails = true;
-    const [result] = await executor.execute([
-      { type: "close_question", threadId, message: "" },
-    ]);
+    const close: Action = {
+      type: "close_question",
+      threadId,
+      message: "A で進めます",
+    };
+    const [result] = await executor.execute([close]);
     expect(result).toMatch(
       /^失敗: 解決済みにしましたが、スレッドをアーカイブできませんでした/,
     );
+    expect(logs.join("\n")).toContain("アーカイブできませんでした");
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+    expect(await executor.execute([close])).toEqual([
+      `見送り: 質問 ${threadId} はもう解決済みです`,
+    ]);
+    expect(chat.threadPosts).toHaveLength(1);
+  });
+
+  it("閉じるあいだに返信が来たら、開き直す", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.onArchive = (id) => {
+      chat.onArchive = undefined;
+      chat.threads.get(id)!.replies.push({
+        id: "9999",
+        authorId: "u1",
+        authorName: "清水",
+        content: "待って",
+      });
+    };
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "" },
+      ]),
+    ).toEqual([
+      "見送り: 閉じるあいだに返信が来たので、開き直しました（次の確認で届きます）",
+    ]);
+    expect(chat.threads.get(threadId)!.archived).toBe(false);
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
+  });
+
+  it("Discord で消されたスレッドの質問は、解決済みにだけする", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.deletedThreads.add(threadId);
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual(["スレッドが Discord に無いので、質問を解決済みにだけした"]);
     expect(chat.threadPosts).toEqual([]);
     expect(store.questions()[0]!.resolvedAt).not.toBeNull();
   });
