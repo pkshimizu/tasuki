@@ -415,6 +415,75 @@ describe("質問", () => {
   });
 });
 
+describe("質問を閉じる", () => {
+  const ask: Action = {
+    type: "ask_human",
+    title: "進め方の確認",
+    question: "1. どちらにしますか",
+    target: null,
+  };
+
+  it("締めの一言を書いてアーカイブし、解決済みにする", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual(["質問を解決済みにして、スレッドをアーカイブした"]);
+    expect(chat.threadPosts).toEqual([{ threadId, text: "A で進めます" }]);
+    expect(chat.threads.get(threadId)!.archived).toBe(true);
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+
+    // もう一度閉じても、締めの一言を重ねない
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "A で進めます" },
+      ]),
+    ).toEqual([`見送り: 質問 ${threadId} はもう解決済みです`]);
+    expect(chat.threadPosts).toHaveLength(1);
+  });
+
+  it("まだ読んでいない返信があれば閉じない", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.reply(threadId, "1 で");
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId, message: "" },
+      ]),
+    ).toEqual(["見送り: まだ読んでいない返信があります（次の確認で届きます）"]);
+    expect(chat.threads.get(threadId)!.archived).toBe(false);
+    expect(store.questions()[0]!.resolvedAt).toBeNull();
+  });
+
+  it("アーカイブできなくても解決済みにし、理由を返す", async () => {
+    const { executor, chat, store } = setup();
+    await executor.execute([ask]);
+    const threadId = store.questions()[0]!.threadId;
+    chat.archiveFails = true;
+    const [result] = await executor.execute([
+      { type: "close_question", threadId, message: "" },
+    ]);
+    expect(result).toMatch(
+      /^失敗: 解決済みにしましたが、スレッドをアーカイブできませんでした/,
+    );
+    expect(chat.threadPosts).toEqual([]);
+    expect(store.questions()[0]!.resolvedAt).not.toBeNull();
+  });
+
+  it("無い質問は見送る", async () => {
+    const { executor } = setup();
+    expect(
+      await executor.execute([
+        { type: "close_question", threadId: "999", message: "" },
+      ]),
+    ).toEqual(["見送り: 質問 999 がありません"]);
+  });
+});
+
 describe("マージの門番", () => {
   it("設定が auto で CI が合格していればマージする", async () => {
     const { executor, github, events } = setup(

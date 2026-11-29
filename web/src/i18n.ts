@@ -101,6 +101,7 @@ const ja = {
     merge: (target: string) => `マージ（${target}）`,
     complete: "要件を完了",
     ready: (target: string) => `Ready に上げる（${target}）`,
+    closeQuestion: "質問を閉じる",
     wait: "待つ",
   },
   outcome: {
@@ -110,6 +111,7 @@ const ja = {
     merge_pr: "マージした",
     complete_requirement: "完了にした",
     ready_issue: "上げた",
+    close_question: "閉じた",
     wait: "待った",
     skipped: "見送り",
     failed: "失敗",
@@ -172,6 +174,7 @@ const ja = {
     merge_pr: "マージ",
     complete_requirement: "要件の完了",
     ready_issue: "Ready に上げる",
+    close_question: "質問を閉じる",
     wait: "待つ",
   },
   day: {
@@ -273,6 +276,7 @@ const ja = {
     none: "質問はまだありません",
     waiting: "返信待ち",
     answered: "返信あり",
+    resolved: "解決済み",
     createdAt: (time: string) => `${time} に作成`,
     answer: "Discord で回答する",
     noLink:
@@ -608,6 +612,7 @@ const en: Messages = {
     merge: (target) => `Merge (${target})`,
     complete: "Complete requirement",
     ready: (target) => `Move to Ready (${target})`,
+    closeQuestion: "Close question",
     wait: "Wait",
   },
   outcome: {
@@ -617,6 +622,7 @@ const en: Messages = {
     merge_pr: "Merged",
     complete_requirement: "Completed",
     ready_issue: "Moved",
+    close_question: "Closed",
     wait: "Waiting",
     skipped: "Skipped",
     failed: "Failed",
@@ -679,6 +685,7 @@ const en: Messages = {
     merge_pr: "Merge",
     complete_requirement: "Complete requirement",
     ready_issue: "Move to Ready",
+    close_question: "Close a question",
     wait: "Wait",
   },
   day: {
@@ -779,6 +786,7 @@ const en: Messages = {
     none: "No questions yet",
     waiting: "Awaiting reply",
     answered: "Replied",
+    resolved: "Resolved",
     createdAt: (time) => `created ${time}`,
     answer: "Answer on Discord",
     noLink:

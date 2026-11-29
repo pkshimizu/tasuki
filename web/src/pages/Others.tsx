@@ -24,8 +24,9 @@ export function Questions({ t }: { t: Messages }) {
   const [selected, setSelected] = useState<string | null>(null);
   const now = useNow();
   if (!data) return <main className="page" />;
-  const waiting = data.filter((q) => !q.answered);
-  const answered = data.filter((q) => q.answered);
+  const waiting = data.filter((q) => !q.answered && !q.resolved);
+  const answered = data.filter((q) => q.answered && !q.resolved);
+  const resolved = data.filter((q) => q.resolved);
   const current = data.find((q) => q.threadId === selected) ?? data[0];
 
   const group = (label: string, items: QuestionItem[]) =>
@@ -67,21 +68,24 @@ export function Questions({ t }: { t: Messages }) {
           <div className="card list">
             {group(t.questions.waiting, waiting)}
             {group(t.questions.answered, answered)}
+            {group(t.questions.resolved, resolved)}
           </div>
           {current && (
             <article className="card detail-card">
               <div className="detail-head">
                 <span
                   className={
-                    current.answered
+                    current.answered || current.resolved
                       ? "badge pill neutral"
                       : "badge pill accent"
                   }
                 >
-                  {!current.answered && <i />}
-                  {current.answered
-                    ? t.questions.answered
-                    : t.questions.waiting}
+                  {!current.answered && !current.resolved && <i />}
+                  {current.resolved
+                    ? t.questions.resolved
+                    : current.answered
+                      ? t.questions.answered
+                      : t.questions.waiting}
                 </span>
                 <h2>{current.title}</h2>
                 <span className="dim">

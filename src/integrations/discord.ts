@@ -31,6 +31,8 @@ export interface Chat {
   ): Promise<{ messages: ChatMessage[]; cursor: string | undefined }>;
   /** スレッドに書く */
   postToThread(threadId: string, text: string): Promise<void>;
+  /** 質問のスレッドをアーカイブする（Tasuki が作ったスレッドなので、スレッドの管理の権限は要らない） */
+  archiveThread(threadId: string): Promise<void>;
   /** お知らせチャンネルに書く */
   notify(text: string): Promise<void>;
   /** スレッドをブラウザで開く URL。サーバーがまだ分からなければ undefined */
@@ -285,6 +287,10 @@ export class DiscordChat implements Chat {
 
   async postToThread(threadId: string, text: string): Promise<void> {
     await this.post(threadId, text);
+  }
+
+  async archiveThread(threadId: string): Promise<void> {
+    await this.request("PATCH", `/channels/${threadId}`, { archived: true });
   }
 
   async notify(text: string): Promise<void> {

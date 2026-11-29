@@ -64,6 +64,13 @@ export const actionSchema = z.union([
     message: z.string().describe("お知らせチャンネルに書く完了の知らせ"),
   }),
   z.strictObject({
+    type: z.literal("close_question"),
+    threadId: z.string().describe("解決した質問のスレッド ID"),
+    message: z
+      .string()
+      .describe("スレッドに書く締めの一言（何で解決したか）。空なら書かない"),
+  }),
+  z.strictObject({
     type: z.literal("ready_issue"),
     number: z
       .number()
@@ -94,7 +101,7 @@ export interface SituationPullRequest extends PullRequest {
 /** 今の状況。毎回 GitHub・Discord・記録から読み直す */
 export interface Situation {
   requirements: { id: string; author: string; content: string }[];
-  /** 質問スレッド。answered は人の返信を 1 度でも読んだか */
+  /** 解決していない質問スレッド。answered は人の返信を 1 度でも読んだか */
   questions: {
     threadId: string;
     title: string;
@@ -250,7 +257,7 @@ export function buildDispatchPrompt(
       ),
     ),
     section(
-      "質問スレッド",
+      "質問スレッド（解決していないもの）",
       s.questions.map(
         (q) =>
           `- 「${q.title}」（${targetLabel(q.target)}、スレッド ${q.threadId}）: ${q.answered ? "返信あり" : "返信待ち"}`,
@@ -376,6 +383,8 @@ export function dispatcherPrompt(
 - Issue の「先に済ませる Issue」を読み、先の Issue が閉じてから着手します。
 - うまくいかないときは、同じ指示を繰り返しません。結果の要約と最近の判断を読み、原因に合わせて指示の中身を変える、別の役に頼む、Issue を分ける・直すようプランナーに頼む、のどれかを選びます。それでも進まないとき、または人にしか決められないときに ask_human を出します。
 - 人への質問は、答えやすいように番号・選択肢・おすすめを添えます。エージェントが返した質問は監視スレッドが投稿済みなので、同じ質問を ask_human で重ねません。
+- 質問が解決したら close_question で閉じます（監視スレッドが締めの一言を書いてスレッドをアーカイブし、「質問スレッド」の欄から外します）。閉じるのは、返信を作業の指示に渡してもう聞くことが無いとき、対象（Issue・PR・要件）が終わったとき、ほかの質問と重なって要らなくなったときです。返信待ちの質問は、人が答えなくて済むと分かったときだけ閉じます。message には何で解決したか（どの指示に渡したか、など）を短く書きます。
+- 閉じた質問に人が返信すると、もう一度「質問スレッド」の欄に戻り、返信が出来事として届きます。
 - PR への人のコメントは、指摘か指示として扱います。
 - 必要なら、リポジトリのファイルや GitHub（gh pr view・gh pr diff・gh issue view など読むだけのコマンド）を自分で確かめてから決めます。ファイルは Read の道具で読みます（シェルのコマンドで読むと、日本語が文字化けすることがあります）。
 
@@ -474,6 +483,8 @@ export function describeAction(a: Action): string {
       return `PR #${String(a.number)} をマージ`;
     case "complete_requirement":
       return `要件 ${a.requirementId} を完了`;
+    case "close_question":
+      return `質問 ${a.threadId} を閉じる`;
     case "ready_issue":
       return `Issue #${String(a.number)} を Ready に上げる`;
     case "wait":

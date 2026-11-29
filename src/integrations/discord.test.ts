@@ -209,6 +209,16 @@ describe("threadReplies", () => {
   });
 });
 
+describe("archiveThread", () => {
+  it("スレッドをアーカイブする", async () => {
+    const { chat, calls } = fake([{ json: { id: "t1" } }]);
+    await chat.archiveThread("t1");
+    expect(calls).toEqual([
+      { method: "PATCH", path: "/channels/t1", body: { archived: true } },
+    ]);
+  });
+});
+
 describe("notify", () => {
   it("お知らせチャンネルに、長い文は分けて書く", async () => {
     const { chat, calls } = fake([

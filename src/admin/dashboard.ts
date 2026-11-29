@@ -113,7 +113,9 @@ export function buildApp(s: AdminSources): AppInfo {
     nextCheckAt: m.stopped ? null : m.nextCheckAt,
     pending: s.pending(),
     needsAction: {
-      questions: s.store.questions().filter((q) => !q.answered).length,
+      questions: s.store
+        .questions()
+        .filter((q) => !q.answered && q.resolvedAt === null).length,
       pullRequests: awaitingMerge(m).length,
       notices: notices(m, e).length,
     },
@@ -144,6 +146,7 @@ const DIRECTIVE_TYPES = [
   "merge_pr",
   "complete_requirement",
   "ready_issue",
+  "close_question",
   "wait",
 ] as const satisfies readonly Action["type"][];
 
@@ -237,7 +240,7 @@ export function buildDashboard(s: AdminSources): DashboardData {
 
   return {
     awaitingReply: questions
-      .filter((q) => !q.answered)
+      .filter((q) => !q.answered && q.resolvedAt === null)
       .map((q) => ({
         threadId: q.threadId,
         title: q.title,

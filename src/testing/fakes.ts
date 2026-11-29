@@ -71,12 +71,12 @@ export class FakeChat implements Chat {
     return id;
   }
 
-  /** 人が質問スレッドに返信する */
+  /** 人が質問スレッドに返信する（アーカイブしたスレッドは、Discord と同じく開き直す） */
   reply(threadId: string, content: string, authorName = "清水"): string {
     const id = this.id();
-    this.threads
-      .get(threadId)!
-      .replies.push({ id, authorId: "u1", authorName, content });
+    const thread = this.threads.get(threadId)!;
+    thread.replies.push({ id, authorId: "u1", authorName, content });
+    thread.archived = false;
     return id;
   }
 
@@ -124,6 +124,17 @@ export class FakeChat implements Chat {
 
   postToThread(threadId: string, text: string): Promise<void> {
     this.threadPosts.push({ threadId, text });
+    return Promise.resolve();
+  }
+
+  /** 次にアーカイブすると失敗させる */
+  archiveFails = false;
+
+  archiveThread(threadId: string): Promise<void> {
+    if (this.archiveFails) {
+      return Promise.reject(new Error("Discord PATCH が失敗しました（403）"));
+    }
+    this.threads.get(threadId)!.archived = true;
     return Promise.resolve();
   }
 

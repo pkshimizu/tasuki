@@ -86,6 +86,7 @@ export interface Directive {
     | "merge_pr"
     | "complete_requirement"
     | "ready_issue"
+    | "close_question"
     | "wait";
   role: WorkerRole | null;
   target: Target | null;
@@ -228,6 +229,8 @@ export interface QuestionItem {
   origin: Role | null;
   target: Target | null;
   answered: boolean;
+  /** 司令塔が解決済みにしたか */
+  resolved: boolean;
   createdAt: string;
   url: string | null;
 }
